@@ -1,9 +1,9 @@
 # Project Title
 
 ### Team Details
-- Team Number: <Enter team number>
-- Team Name: <Enter team name>
-- Course/Module: <Enter course name>
+- Team Number: 40
+- Team Name: Callkom
+- Course/Module: ESW
 
 ---
 
