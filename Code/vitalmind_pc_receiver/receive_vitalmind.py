@@ -8,7 +8,8 @@ not calculate HR, SpO2, or temperature in degrees Celsius.
 
 Output is lossless five-second NumPy windows plus the original received
 packets. A later preprocessing/synchronization script can consume the arrays.
-Use --vitals-only when the audio ESP is disconnected or under repair.
+Use --vitals-only or --audio-only to test either ESP independently.
+With neither option, record both synchronized streams together.
 """
 from __future__ import annotations
 
@@ -132,6 +133,11 @@ class TerminalDebug:
         if not self.enabled or len(audio) == 0:
             return
 
+        if self.latest_audio_packet is None:
+            # Clock synchronization may take several seconds. Start the rate
+            # timer with the first audio packet, not before opening the port.
+            self.last_audio_print = time.monotonic()
+
         left = audio[:, 0]
         right = audio[:, 1]
         left_min = int(left.min())
@@ -172,9 +178,13 @@ class TerminalDebug:
 class FiveSecondWindows:
     """Thread-safe collector which splits regular samples at five-second edges."""
 
-    def __init__(self, output_dir: Path, require_audio: bool = True):
+    def __init__(
+        self, output_dir: Path, require_audio: bool = True,
+        require_vitals: bool = True,
+    ):
         self.output_dir = output_dir
         self.require_audio = require_audio
+        self.require_vitals = require_vitals
         self.windows: dict[int, dict] = defaultdict(
             lambda: {
                 "audio": [],
@@ -280,14 +290,17 @@ class FiveSecondWindows:
             self._flush_complete_locked()
 
     def _flush_complete_locked(self) -> None:
-        if self.progress["vitals"] is None:
+        required_progress = [
+            self.progress[kind]
+            for kind, required in (
+                ("audio", self.require_audio),
+                ("vitals", self.require_vitals),
+            )
+            if required
+        ]
+        if not required_progress or any(value is None for value in required_progress):
             return
-        if self.require_audio:
-            if self.progress["audio"] is None:
-                return
-            watermark = min(self.progress["audio"], self.progress["vitals"])
-        else:
-            watermark = self.progress["vitals"]
+        watermark = min(required_progress)
         for start in sorted(list(self.windows)):
             if start + WINDOW_US <= watermark:
                 self._write_locked(start)
@@ -447,9 +460,9 @@ def write_clock_command(
 
     raise ClockSyncError(
         f"cannot write clock-sync data to {port.port} after {attempts} attempts. "
-        "On Windows, use the Outgoing Bluetooth COM port assigned to "
-        "VitalMind-Vitals; close Arduino Serial Monitor and every serial "
-        "terminal; then power-cycle the ESP32 and reconnect Bluetooth. "
+        "On Windows, use the outgoing Bluetooth COM port assigned to the "
+        "selected VitalMind ESP32. Close any other program using that COM "
+        "port, then power-cycle the ESP32 and reconnect Bluetooth. "
         f"Last error: {last_error}"
     ) from last_error
 
@@ -482,8 +495,8 @@ def synchronize_clock(port: serial.Serial, trials: int = 7) -> None:
     if best is None:
         raise ClockSyncError(
             f"clock synchronization received no valid PONG from {port.port}. "
-            "Confirm that this COM port belongs to VitalMind-Vitals and that "
-            "the ESP32 is running the current biosignal sketch."
+            "Confirm that this port belongs to the selected VitalMind ESP32 "
+            "and that its firmware supports PING/PONG synchronization."
         )
     write_clock_command(port, f"OFFSET,{best[1]}\n")
     print(f"Synchronized {port.port}; best Bluetooth RTT={best[0]} us")
@@ -780,11 +793,17 @@ def main() -> None:
         "--audio-port",
         help="audio Bluetooth SPP port, e.g. COM7 or /dev/rfcomm0",
     )
-    parser.add_argument("--vitals-port", required=True, help="e.g. COM8 or /dev/rfcomm1")
-    parser.add_argument(
+    parser.add_argument("--vitals-port", help="e.g. COM8 or /dev/rfcomm1")
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--vitals-only",
         action="store_true",
         help="run without the audio ESP and flush windows using vitals timestamps only",
+    )
+    mode_group.add_argument(
+        "--audio-only",
+        action="store_true",
+        help="run without the vitals ESP and flush windows using audio timestamps only",
     )
     parser.add_argument("--output", default="captures")
     parser.add_argument(
@@ -801,32 +820,41 @@ def main() -> None:
     args = parser.parse_args()
     if not args.vitals_only and not args.audio_port:
         parser.error("--audio-port is required unless --vitals-only is used")
+    if not args.audio_only and not args.vitals_port:
+        parser.error("--vitals-port is required unless --audio-only is used")
     if args.debug_audio_interval <= 0:
         parser.error("--debug-audio-interval must be positive")
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    # Separate sessions even when switching modes more than once per second.
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     session = Path(args.output) / f"session_{stamp}"
     (session / "windows").mkdir(parents=True)
 
-    windows = FiveSecondWindows(session, require_audio=not args.vitals_only)
+    windows = FiveSecondWindows(
+        session,
+        require_audio=not args.vitals_only,
+        require_vitals=not args.audio_only,
+    )
     debug = TerminalDebug(args.debug, args.debug_audio_interval)
     stop = threading.Event()
-    threads = [
-        threading.Thread(
-            target=worker_entry,
-            args=(
-                "Vitals",
-                vitals_worker,
-                stop,
-                args.vitals_port,
-                session,
-                windows,
-                stop,
-                debug,
-            ),
-            daemon=True,
-        ),
-    ]
+    threads = []
+    if not args.audio_only:
+        threads.append(
+            threading.Thread(
+                target=worker_entry,
+                args=(
+                    "Vitals",
+                    vitals_worker,
+                    stop,
+                    args.vitals_port,
+                    session,
+                    windows,
+                    stop,
+                    debug,
+                ),
+                daemon=True,
+            )
+        )
     if not args.vitals_only:
         threads.insert(
             0,
@@ -848,7 +876,11 @@ def main() -> None:
     for thread in threads:
         thread.start()
 
-    mode = "vitals only" if args.vitals_only else "audio + vitals"
+    mode = (
+        "vitals only" if args.vitals_only
+        else "audio only" if args.audio_only
+        else "audio + vitals"
+    )
     print(f"Recording {mode} into {session}. Press Ctrl+C to stop.")
     try:
         while all(thread.is_alive() for thread in threads):
