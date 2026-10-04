@@ -1,3 +1,169 @@
+// 1 = USB test of PPG + two temperatures; 0 = original Bluetooth firmware.
+#define VITALMIND_DIRECT_SENSOR_TEST 0
+
+#if VITALMIND_DIRECT_SENSOR_TEST
+#include <Arduino.h>
+#include <OneWire.h>
+#include <Wire.h>
+#include "protocentral_pulse_express.h"
+
+PulseExpress testPpg(18, 19, Wire);
+bool ppgReady = false;
+bool temperaturePending = false;
+uint32_t temperatureStartedMs = 0;
+uint32_t lastPpgReportMs = 0;
+uint32_t lastPpgPollMs = 0;
+uint32_t ppgSampleCount = 0;
+uint32_t latestRed = 0, latestIr = 0;
+uint32_t ppgReadErrors = 0;
+
+// Externally powered DS18B20: VDD=3V3, GND=GND.
+// Each DATA line needs its own 4.7k pull-up to 3V3.
+OneWire skinBus(25);
+OneWire ambientBus(26);
+
+struct TemperatureProbe {
+  OneWire *bus;
+  const char *label;
+  int pin;
+  uint8_t address[8];
+  bool found;
+  bool converting;
+};
+TemperatureProbe probes[] = {
+  {&skinBus, "skin", 25, {}, false, false},
+  {&ambientBus, "ambient", 26, {}, false, false}
+};
+
+void findProbe(TemperatureProbe &probe) {
+  probe.found = false;
+  probe.bus->reset_search();
+  uint8_t address[8];
+  while (probe.bus->search(address)) {
+    if (address[0] == 0x28 && OneWire::crc8(address, 7) == address[7]) {
+      memcpy(probe.address, address, 8);
+      probe.found = true;
+      Serial.printf("Found %s DS18B20 on GPIO%d ROM=", probe.label, probe.pin);
+      for (uint8_t value : probe.address) Serial.printf("%02X", value);
+      Serial.println();
+      return;
+    }
+  }
+}
+
+void startTemperatures() {
+  for (auto &probe : probes) {
+    probe.converting = false;
+    if (!probe.found) findProbe(probe);
+    if (!probe.found || !probe.bus->reset()) {
+      probe.found = false;
+      continue;
+    }
+    probe.bus->select(probe.address);
+    probe.bus->write(0x44); // Convert temperature; external power required.
+    probe.converting = true;
+  }
+  temperatureStartedMs = millis();
+  temperaturePending = true;
+}
+
+void reportTemperatures() {
+  for (auto &probe : probes) {
+    Serial.printf("%s GPIO%d: ", probe.label, probe.pin);
+    if (!probe.converting || !probe.bus->reset()) {
+      Serial.println("NOT DETECTED - check DATA, power and pull-up");
+      probe.found = false;
+      continue;
+    }
+    probe.bus->select(probe.address);
+    probe.bus->write(0xBE);
+    uint8_t data[9];
+    for (auto &value : data) value = probe.bus->read();
+    if (OneWire::crc8(data, 8) != data[8]) {
+      Serial.println("CRC ERROR - check wiring/contact");
+      probe.found = false;
+      continue;
+    }
+    int16_t raw = static_cast<int16_t>((static_cast<uint16_t>(data[1]) << 8) | data[0]);
+    // Bits below the configured resolution are undefined in the scratchpad.
+    const uint8_t resolution = (data[4] >> 5) & 3;
+    if (resolution == 0) raw &= ~7;
+    else if (resolution == 1) raw &= ~3;
+    else if (resolution == 2) raw &= ~1;
+    const float celsius = raw / 16.0f;
+    if (celsius < -55 || celsius > 125) {
+      Serial.println("OUT OF RANGE - check sensor");
+    } else {
+      Serial.printf("%.2f C (raw=%d)\n", celsius, static_cast<int>(raw));
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println("VitalMind DIRECT test: PPG + skin GPIO25 + ambient GPIO26");
+  Serial.println("PPG SDA=21 SCL=22 RST=18 MFIO=19. No Bluetooth needed.");
+  for (auto &probe : probes) findProbe(probe);
+  Wire.begin(21, 22);
+  Wire.setClock(100000);
+  testPpg.setDebug(&Serial);
+  PulseExpressStatus status = testPpg.begin();
+  if (status == PulseExpressStatus::Ok) {
+    status = testPpg.startRaw();
+    if (status == PulseExpressStatus::Ok) {
+      ppgReady = true;
+      Serial.println("PPG raw mode started");
+    } else {
+      Serial.printf("PPG raw mode failed: 0x%02X\n", static_cast<unsigned>(status));
+    }
+  } else {
+    Serial.printf("PPG begin failed: 0x%02X\n", static_cast<unsigned>(status));
+  }
+  if (!ppgReady) Serial.println("Temperature test continues. Fix PPG wiring and reset to retry.");
+  startTemperatures();
+  lastPpgReportMs = millis();
+}
+
+void loop() {
+  uint32_t now = millis();
+  // Service the PPG FIFO during the probes' conversion wait, not after a delay.
+  if (ppgReady && static_cast<uint32_t>(now - lastPpgPollMs) >= 10) {
+    lastPpgPollMs = now;
+    PulseExpressRawSample samples[32];
+    size_t count = 0;
+    const PulseExpressStatus status = testPpg.readRaw(samples, 32, &count, true);
+    if (status == PulseExpressStatus::Ok && count > 0) {
+      ppgSampleCount += count;
+      latestRed = samples[count - 1].red;
+      latestIr = samples[count - 1].ir;
+    } else if (status != PulseExpressStatus::Ok && status != PulseExpressStatus::NoDataAvailable) {
+      if (ppgReadErrors == 0) Serial.printf("PPG read error: 0x%02X\n", static_cast<unsigned>(status));
+      ++ppgReadErrors;
+    }
+  }
+  now = millis();
+  if (temperaturePending && static_cast<uint32_t>(now - temperatureStartedMs) >= 800) {
+    reportTemperatures();
+    temperaturePending = false;
+  }
+  if (!temperaturePending && static_cast<uint32_t>(now - temperatureStartedMs) >= 1000) {
+    startTemperatures();
+  }
+  if (static_cast<uint32_t>(now - lastPpgReportMs) >= 1000) {
+    if (!ppgReady) Serial.println("PPG: UNAVAILABLE (initialization failed)");
+    else if (ppgSampleCount == 0) Serial.printf("PPG: NO NEW SAMPLES, read_errors=%lu\n", static_cast<unsigned long>(ppgReadErrors));
+    else Serial.printf("PPG: samples=%lu red=%lu ir=%lu read_errors=%lu\n",
+      static_cast<unsigned long>(ppgSampleCount), static_cast<unsigned long>(latestRed),
+      static_cast<unsigned long>(latestIr), static_cast<unsigned long>(ppgReadErrors));
+    ppgSampleCount = 0;
+    ppgReadErrors = 0;
+    lastPpgReportMs = now;
+  }
+  delay(1);
+}
+
+#else
 #include <Arduino.h>
 #include <Wire.h>
 #include <BluetoothSerial.h>
@@ -610,10 +776,16 @@ void setup() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   Wire.setClock(100000);
 
-  SerialBT.begin("VitalMind-Vitals");
+  if (!SerialBT.begin("VitalMind-Vitals")) {
+    Serial.println("Bluetooth startup failed. Reset ESP32 and check board selection.");
+    while (true) delay(1000);
+  }
+  Serial.println("Bluetooth started: VitalMind-Vitals");
 
-  const PulseExpressStatus beginStatus =
-      pulseExpress.begin();
+    pulseExpress.setDebug(&Serial);
+
+    const PulseExpressStatus beginStatus =
+        pulseExpress.begin();
 
   if (beginStatus != PulseExpressStatus::Ok) {
     Serial.printf(
@@ -671,6 +843,7 @@ void setup() {
       "Pulse Express raw PPG + DS18B20 mode started; "
       "pair VitalMind-Vitals"
   );
+  Serial.println("Waiting for Bluetooth receiver clock synchronization before streaming.");
 }
 
 void loop() {
@@ -765,3 +938,4 @@ void loop() {
     );
   }
 }
+#endif // VITALMIND_DIRECT_SENSOR_TEST
