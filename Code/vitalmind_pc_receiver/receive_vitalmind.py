@@ -508,6 +508,7 @@ def audio_worker(
     windows: FiveSecondWindows,
     stop: threading.Event,
     debug: TerminalDebug,
+    live=None,
 ) -> None:
     with (
         serial.Serial(port_name, 115200, timeout=0.2, write_timeout=1) as port,
@@ -577,6 +578,8 @@ def audio_worker(
 
             audio = decode_signed_24le(payload).reshape(frames, 2)
             windows.add_regular_samples("audio", first_us, rate_hz, audio)
+            if live is not None:
+                live.audio(packet_no, first_us, rate_hz, audio)
             debug.record_audio(
                 {
                     "packet_number": packet_no,
@@ -679,6 +682,7 @@ def vitals_worker(
     windows: FiveSecondWindows,
     stop: threading.Event,
     debug: TerminalDebug,
+    live=None,
 ) -> None:
     with (
         serial.Serial(port_name, 115200, timeout=0.2, write_timeout=1) as port,
@@ -762,6 +766,8 @@ def vitals_worker(
             if not added_regular_samples:
                 windows.advance_vitals(first_us)
 
+            if live is not None:
+                live.vitals(packet, ecg, ppg, temperature_raw, temperature_valid, temperature_labels)
             debug.record_vitals(
                 packet,
                 len(ecg),
