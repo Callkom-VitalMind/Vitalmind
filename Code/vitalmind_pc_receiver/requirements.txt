@@ -1,2 +1,3 @@
-numpy>=2.0
-pyserial>=3.5
+numpy>=1.21,<2
+pyserial>=3.5,<4
+# OpenCV is installed through Ubuntu apt by setup_jetson.sh.

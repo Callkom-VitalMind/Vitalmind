@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import struct
 import threading
 import time
@@ -467,36 +468,57 @@ def write_clock_command(
     ) from last_error
 
 
-def synchronize_clock(port: serial.Serial, trials: int = 7) -> None:
-    """Estimate host-minus-ESP clock offset using the lowest-RTT exchange."""
-    # Windows may report the virtual COM port as open slightly before its RFCOMM
-    # connection to the ESP32 is ready to carry bytes.
-    time.sleep(1.0)
+def synchronize_clock(
+    port: serial.Serial, trials: int = 3, reply_timeout_s: float = 12.0
+) -> None:
+    """Collect full PONG lines across serial timeouts; use the lowest RTT."""
+    time.sleep(3.0)
     port.reset_input_buffer()
     best: tuple[int, int] | None = None
+    pending = bytearray()
 
-    for _ in range(trials):
+    for trial in range(trials):
         host_send_us = time.time_ns() // 1000
+        print(f"Clock sync {port.port}: attempt {trial + 1}/{trials}...")
         write_clock_command(port, f"PING,{host_send_us}\n")
-        response = port.readline()
-        host_receive_us = time.time_ns() // 1000
-        try:
-            label, echoed, esp_receive = response.decode("ascii").strip().split(",")
-            if label != "PONG" or int(echoed) != host_send_us:
+        deadline = time.monotonic() + reply_timeout_s
+        matched = False
+
+        while time.monotonic() < deadline and not matched:
+            chunk = port.readline()
+            if not chunk:
                 continue
-            rtt = host_receive_us - host_send_us
-            offset = (host_send_us + host_receive_us) // 2 - int(esp_receive)
-            if best is None or rtt < best[0]:
-                best = (rtt, offset)
-        except (UnicodeDecodeError, ValueError):
-            continue
+            pending.extend(chunk)
+            while b"\n" in pending:
+                line, _, remainder = pending.partition(b"\n")
+                pending = bytearray(remainder)
+                host_receive_us = time.time_ns() // 1000
+                try:
+                    label, echoed, esp_receive = line.decode("ascii").strip().split(",")
+                    if label != "PONG" or int(echoed) != host_send_us:
+                        continue
+                    esp_receive_us = int(esp_receive)
+                    if esp_receive_us < 0:
+                        continue
+                except (UnicodeDecodeError, ValueError):
+                    continue
+                rtt = host_receive_us - host_send_us
+                if rtt < 0:
+                    continue
+                offset = (host_send_us + host_receive_us) // 2 - esp_receive_us
+                if best is None or rtt < best[0]:
+                    best = (rtt, offset)
+                matched = True
+                break
+            if len(pending) > 4096:
+                pending.clear()
         time.sleep(0.02)
 
     if best is None:
         raise ClockSyncError(
             f"clock synchronization received no valid PONG from {port.port}. "
-            "Confirm that this port belongs to the selected VitalMind ESP32 "
-            "and that its firmware supports PING/PONG synchronization."
+            "Close other receivers, keep rfcomm connect stopped when using bind, "
+            "and inspect the ESP32 USB monitor's Bluetooth connection state."
         )
     write_clock_command(port, f"OFFSET,{best[1]}\n")
     print(f"Synchronized {port.port}; best Bluetooth RTT={best[0]} us")
@@ -509,11 +531,12 @@ def audio_worker(
     stop: threading.Event,
     debug: TerminalDebug,
     live=None,
+    record: bool = True,
 ) -> None:
     with (
         serial.Serial(port_name, 115200, timeout=0.2, write_timeout=1) as port,
-        (session / "audio_packets.bin").open("ab") as packet_file,
-        (session / "audio_index.csv").open("a", newline="", encoding="utf-8") as index_file,
+        (session / "audio_packets.bin").open("ab") if record else open(os.devnull, "ab") as packet_file,
+        (session / "audio_index.csv").open("a", newline="", encoding="utf-8") if record else open(os.devnull, "a", newline="", encoding="utf-8") as index_file,
     ):
         writer = csv.writer(index_file)
         if index_file.tell() == 0:
@@ -683,23 +706,40 @@ def vitals_worker(
     stop: threading.Event,
     debug: TerminalDebug,
     live=None,
+    record: bool = True,
 ) -> None:
     with (
         serial.Serial(port_name, 115200, timeout=0.2, write_timeout=1) as port,
-        (session / "vitals.jsonl").open("a", encoding="utf-8") as log,
+        (session / "vitals.jsonl").open("a", encoding="utf-8") if record else open(os.devnull, "a", encoding="utf-8") as log,
     ):
         synchronize_clock(port)
         previous_packet: int | None = None
+        partial_line = bytearray()
+        discard_until_newline = False
 
         while not stop.is_set():
-            line = port.readline()
-            if not line:
+            chunk = port.readline()
+            if not chunk:
                 continue
+            if discard_until_newline:
+                if chunk.endswith(b"\n"):
+                    discard_until_newline = False
+                continue
+            partial_line.extend(chunk)
+            if len(partial_line) > 65536:
+                partial_line.clear()
+                discard_until_newline = not chunk.endswith(b"\n")
+                print("Dropped oversized vitals line; waiting for the next packet.")
+                continue
+            if not partial_line.endswith(b"\n"):
+                continue
+            line = bytes(partial_line)
+            partial_line.clear()
             try:
                 packet = json.loads(line)
             except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
-            if packet.get("sensor_type") != "vitals":
+            if not isinstance(packet, dict) or packet.get("sensor_type") != "vitals":
                 continue
 
             try:

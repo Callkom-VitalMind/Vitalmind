@@ -1,172 +1,15 @@
-// 1 = USB test of PPG + two temperatures; 0 = original Bluetooth firmware.
-#define VITALMIND_DIRECT_SENSOR_TEST 0
-
-#if VITALMIND_DIRECT_SENSOR_TEST
-#include <Arduino.h>
-#include <OneWire.h>
-#include <Wire.h>
-#include "protocentral_pulse_express.h"
-
-PulseExpress testPpg(18, 19, Wire);
-bool ppgReady = false;
-bool temperaturePending = false;
-uint32_t temperatureStartedMs = 0;
-uint32_t lastPpgReportMs = 0;
-uint32_t lastPpgPollMs = 0;
-uint32_t ppgSampleCount = 0;
-uint32_t latestRed = 0, latestIr = 0;
-uint32_t ppgReadErrors = 0;
-
-// Externally powered DS18B20: VDD=3V3, GND=GND.
-// Each DATA line needs its own 4.7k pull-up to 3V3.
-OneWire skinBus(25);
-OneWire ambientBus(26);
-
-struct TemperatureProbe {
-  OneWire *bus;
-  const char *label;
-  int pin;
-  uint8_t address[8];
-  bool found;
-  bool converting;
-};
-TemperatureProbe probes[] = {
-  {&skinBus, "skin", 25, {}, false, false},
-  {&ambientBus, "ambient", 26, {}, false, false}
-};
-
-void findProbe(TemperatureProbe &probe) {
-  probe.found = false;
-  probe.bus->reset_search();
-  uint8_t address[8];
-  while (probe.bus->search(address)) {
-    if (address[0] == 0x28 && OneWire::crc8(address, 7) == address[7]) {
-      memcpy(probe.address, address, 8);
-      probe.found = true;
-      Serial.printf("Found %s DS18B20 on GPIO%d ROM=", probe.label, probe.pin);
-      for (uint8_t value : probe.address) Serial.printf("%02X", value);
-      Serial.println();
-      return;
-    }
-  }
-}
-
-void startTemperatures() {
-  for (auto &probe : probes) {
-    probe.converting = false;
-    if (!probe.found) findProbe(probe);
-    if (!probe.found || !probe.bus->reset()) {
-      probe.found = false;
-      continue;
-    }
-    probe.bus->select(probe.address);
-    probe.bus->write(0x44); // Convert temperature; external power required.
-    probe.converting = true;
-  }
-  temperatureStartedMs = millis();
-  temperaturePending = true;
-}
-
-void reportTemperatures() {
-  for (auto &probe : probes) {
-    Serial.printf("%s GPIO%d: ", probe.label, probe.pin);
-    if (!probe.converting || !probe.bus->reset()) {
-      Serial.println("NOT DETECTED - check DATA, power and pull-up");
-      probe.found = false;
-      continue;
-    }
-    probe.bus->select(probe.address);
-    probe.bus->write(0xBE);
-    uint8_t data[9];
-    for (auto &value : data) value = probe.bus->read();
-    if (OneWire::crc8(data, 8) != data[8]) {
-      Serial.println("CRC ERROR - check wiring/contact");
-      probe.found = false;
-      continue;
-    }
-    int16_t raw = static_cast<int16_t>((static_cast<uint16_t>(data[1]) << 8) | data[0]);
-    // Bits below the configured resolution are undefined in the scratchpad.
-    const uint8_t resolution = (data[4] >> 5) & 3;
-    if (resolution == 0) raw &= ~7;
-    else if (resolution == 1) raw &= ~3;
-    else if (resolution == 2) raw &= ~1;
-    const float celsius = raw / 16.0f;
-    if (celsius < -55 || celsius > 125) {
-      Serial.println("OUT OF RANGE - check sensor");
-    } else {
-      Serial.printf("%.2f C (raw=%d)\n", celsius, static_cast<int>(raw));
-    }
-  }
-}
-
-void setup() {
-  Serial.begin(115200);
-  delay(1000);
-  Serial.println("VitalMind DIRECT test: PPG + skin GPIO25 + ambient GPIO26");
-  Serial.println("PPG SDA=21 SCL=22 RST=18 MFIO=19. No Bluetooth needed.");
-  for (auto &probe : probes) findProbe(probe);
-  Wire.begin(21, 22);
-  Wire.setClock(100000);
-  testPpg.setDebug(&Serial);
-  PulseExpressStatus status = testPpg.begin();
-  if (status == PulseExpressStatus::Ok) {
-    status = testPpg.startRaw();
-    if (status == PulseExpressStatus::Ok) {
-      ppgReady = true;
-      Serial.println("PPG raw mode started");
-    } else {
-      Serial.printf("PPG raw mode failed: 0x%02X\n", static_cast<unsigned>(status));
-    }
-  } else {
-    Serial.printf("PPG begin failed: 0x%02X\n", static_cast<unsigned>(status));
-  }
-  if (!ppgReady) Serial.println("Temperature test continues. Fix PPG wiring and reset to retry.");
-  startTemperatures();
-  lastPpgReportMs = millis();
-}
-
-void loop() {
-  uint32_t now = millis();
-  // Service the PPG FIFO during the probes' conversion wait, not after a delay.
-  if (ppgReady && static_cast<uint32_t>(now - lastPpgPollMs) >= 10) {
-    lastPpgPollMs = now;
-    PulseExpressRawSample samples[32];
-    size_t count = 0;
-    const PulseExpressStatus status = testPpg.readRaw(samples, 32, &count, true);
-    if (status == PulseExpressStatus::Ok && count > 0) {
-      ppgSampleCount += count;
-      latestRed = samples[count - 1].red;
-      latestIr = samples[count - 1].ir;
-    } else if (status != PulseExpressStatus::Ok && status != PulseExpressStatus::NoDataAvailable) {
-      if (ppgReadErrors == 0) Serial.printf("PPG read error: 0x%02X\n", static_cast<unsigned>(status));
-      ++ppgReadErrors;
-    }
-  }
-  now = millis();
-  if (temperaturePending && static_cast<uint32_t>(now - temperatureStartedMs) >= 800) {
-    reportTemperatures();
-    temperaturePending = false;
-  }
-  if (!temperaturePending && static_cast<uint32_t>(now - temperatureStartedMs) >= 1000) {
-    startTemperatures();
-  }
-  if (static_cast<uint32_t>(now - lastPpgReportMs) >= 1000) {
-    if (!ppgReady) Serial.println("PPG: UNAVAILABLE (initialization failed)");
-    else if (ppgSampleCount == 0) Serial.printf("PPG: NO NEW SAMPLES, read_errors=%lu\n", static_cast<unsigned long>(ppgReadErrors));
-    else Serial.printf("PPG: samples=%lu red=%lu ir=%lu read_errors=%lu\n",
-      static_cast<unsigned long>(ppgSampleCount), static_cast<unsigned long>(latestRed),
-      static_cast<unsigned long>(latestIr), static_cast<unsigned long>(ppgReadErrors));
-    ppgSampleCount = 0;
-    ppgReadErrors = 0;
-    lastPpgReportMs = now;
-  }
-  delay(1);
-}
-
-#else
+/*
+ * VitalMind all-sensors test, based on the supplied ZIP.
+ * Pulse Express RAW red/IR PPG + skin/ambient DS18B20 + optional AD8232.
+ * Keeps the original JSON and PING/PONG/OFFSET protocol.
+ * USB Serial diagnostics at 115200 work without a Bluetooth connection.
+ * Raw mode does not calculate HR/SpO2; those JSON fields remain null.
+ */
 #include <Arduino.h>
 #include <Wire.h>
 #include <BluetoothSerial.h>
+#include <esp_gap_bt_api.h>
+#include <Preferences.h>
 #include <OneWire.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -204,22 +47,22 @@ constexpr size_t PPG_SAMPLES_PER_PACKET = 32;
 
 BluetoothSerial SerialBT;
 PulseExpress pulseExpress(
-    PIN_PULSE_EXPRESS_RESET,
-    PIN_PULSE_EXPRESS_MFIO,
-    Wire
+  PIN_PULSE_EXPRESS_RESET,
+  PIN_PULSE_EXPRESS_MFIO,
+  Wire
 );
 
 OneWire ds18b20SkinBus(PIN_DS18B20_SKIN_DATA);
 OneWire ds18b20AmbientBus(PIN_DS18B20_AMBIENT_DATA);
 
 OneWire *const ds18b20Buses[DS18B20_MAX_SENSORS] = {
-    &ds18b20SkinBus,
-    &ds18b20AmbientBus
+  &ds18b20SkinBus,
+  &ds18b20AmbientBus
 };
 
 const char *const ds18b20Labels[DS18B20_MAX_SENSORS] = {
-    "skin",
-    "ambient"
+  "skin",
+  "ambient"
 };
 
 uint32_t packetNumber = 0;
@@ -227,6 +70,16 @@ int64_t epochOffsetUs = 0;
 bool clockSynced = false;
 char commandBuffer[48];
 size_t commandLength = 0;
+bool pulseExpressReady = false;
+uint32_t debugStartMs = 0;
+uint32_t debugPpgSamples = 0;
+uint32_t debugEcgSamples = 0;
+uint32_t debugRed = 0;
+uint32_t debugIr = 0;
+uint16_t debugEcg = 0;
+uint8_t debugLeadOff = 0;
+bool haveDebugPpg = false;
+uint32_t lastDebugPpgMs = 0;
 
 struct EcgChunk {
   uint64_t firstMonotonicUs;
@@ -250,13 +103,64 @@ bool temperatureConversionInProgress = false;
 uint32_t lastTemperatureConversionStartMs = 0;
 uint64_t latestTemperatureMonotonicUs = 0;
 
+void updateConnectionState() {
+  static bool previous = false;
+  const bool connected = SerialBT.hasClient();
+  if (!connected) {
+    clockSynced = false;
+    commandLength = 0;
+  }
+  if (connected != previous) {
+    Serial.println(connected ? "Bluetooth client connected; waiting for clock sync"
+    : "Bluetooth client disconnected");
+    previous = connected;
+  }
+}
+
+void printVitalsDebug() {
+  const uint32_t now = millis();
+  const uint32_t elapsed = now - debugStartMs;
+  if (elapsed < 1000) return;
+  Serial.printf("[VITALS] PPG=%.0f samples/s | hub=%s | ",
+                debugPpgSamples * 1000.0 / elapsed,
+                pulseExpressReady ? "raw mode" : "unavailable");
+  if (haveDebugPpg && now - lastDebugPpgMs < 2000) {
+    Serial.printf("red=%lu IR=%lu | ", static_cast<unsigned long>(debugRed),
+                  static_cast<unsigned long>(debugIr));
+  } else {
+    Serial.print("red/IR=no recent sample | ");
+  }
+  for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
+    Serial.print(ds18b20Labels[i]);
+    if (temperatureSensors[i].present && temperatureSensors[i].valid) {
+      Serial.printf("=%.2f C | ", temperatureSensors[i].raw1Over16C / 16.0);
+    } else {
+      Serial.print("=unavailable | ");
+    }
+  }
+  if (AD8232_PRESENT) {
+    Serial.printf("ECG=%.0f samples/s ADC=%u lead_off=%u dropped=%lu | ",
+                  debugEcgSamples * 1000.0 / elapsed,
+                  static_cast<unsigned>(debugEcg), static_cast<unsigned>(debugLeadOff),
+                  static_cast<unsigned long>(droppedEcgChunks));
+  } else {
+    Serial.print("ECG=disabled | ");
+  }
+  Serial.printf("BT=%s sync=%s | HR/SpO2=not calculated in raw mode\n",
+                SerialBT.hasClient() ? "connected" : "disconnected",
+                clockSynced ? "yes" : "waiting");
+  debugStartMs = now;
+  debugPpgSamples = 0;
+  debugEcgSamples = 0;
+}
+
 uint64_t synchronizedTimestamp(uint64_t monotonicUs) {
   if (!clockSynced) {
     return monotonicUs;
   }
 
   return static_cast<uint64_t>(
-      static_cast<int64_t>(monotonicUs) + epochOffsetUs
+    static_cast<int64_t>(monotonicUs) + epochOffsetUs
   );
 }
 
@@ -274,17 +178,17 @@ void handleBluetoothCommands() {
         const unsigned long long localUs = esp_timer_get_time();
         SerialBT.printf("PONG,%llu,%llu\n", token, localUs);
       } else if (
-          sscanf(commandBuffer, "OFFSET,%lld", &receivedOffset) == 1
+        sscanf(commandBuffer, "OFFSET,%lld", &receivedOffset) == 1
       ) {
         epochOffsetUs = static_cast<int64_t>(receivedOffset);
         clockSynced = true;
-        Serial.println("Clock synchronized by laptop");
+        Serial.println("Clock synchronized by host");
       }
 
       commandLength = 0;
     } else if (
-        c != '\r' &&
-        commandLength < sizeof(commandBuffer) - 1
+      c != '\r' &&
+      commandLength < sizeof(commandBuffer) - 1
     ) {
       commandBuffer[commandLength++] = c;
     }
@@ -310,10 +214,10 @@ void printRomAddress(const uint8_t *address) {
 }
 
 bool discoverDs18b20OnBus(
-    OneWire &bus,
-    Ds18b20Sensor &sensor,
-    const char *label,
-    int pin
+  OneWire &bus,
+  Ds18b20Sensor &sensor,
+  const char *label,
+  int pin
 ) {
   uint8_t address[8];
   sensor.present = false;
@@ -355,17 +259,17 @@ bool discoverDs18b20OnBus(
 
 void discoverDs18b20Sensors() {
   discoverDs18b20OnBus(
-      ds18b20SkinBus,
-      temperatureSensors[0],
-      "skin",
-      PIN_DS18B20_SKIN_DATA
+    ds18b20SkinBus,
+    temperatureSensors[0],
+    "skin",
+    PIN_DS18B20_SKIN_DATA
   );
 
   discoverDs18b20OnBus(
-      ds18b20AmbientBus,
-      temperatureSensors[1],
-      "ambient",
-      PIN_DS18B20_AMBIENT_DATA
+    ds18b20AmbientBus,
+    temperatureSensors[1],
+    "ambient",
+    PIN_DS18B20_AMBIENT_DATA
   );
 }
 
@@ -426,12 +330,12 @@ bool readDs18b20Raw(OneWire &bus, Ds18b20Sensor &sensor) {
   }
 
   sensor.raw1Over16C = static_cast<int16_t>(
-      (static_cast<uint16_t>(scratchpad[1]) << 8) |
-      scratchpad[0]
+    (static_cast<uint16_t>(scratchpad[1]) << 8) |
+    scratchpad[0]
   );
 
   sensor.resolutionBits =
-      9 + ((scratchpad[4] >> 5) & 0x03);
+  9 + ((scratchpad[4] >> 5) & 0x03);
 
   return true;
 }
@@ -445,9 +349,9 @@ bool updateDs18b20Sampling() {
 
   if (temperatureConversionInProgress) {
     if (
-        static_cast<uint32_t>(
-            nowMs - lastTemperatureConversionStartMs
-        ) < DS18B20_CONVERSION_TIME_MS
+      static_cast<uint32_t>(
+        nowMs - lastTemperatureConversionStartMs
+      ) < DS18B20_CONVERSION_TIME_MS
     ) {
       return false;
     }
@@ -458,10 +362,10 @@ bool updateDs18b20Sampling() {
       }
 
       temperatureSensors[i].valid =
-          readDs18b20Raw(
-              *ds18b20Buses[i],
-              temperatureSensors[i]
-          );
+      readDs18b20Raw(
+        *ds18b20Buses[i],
+        temperatureSensors[i]
+      );
 
       if (!temperatureSensors[i].valid) {
         Serial.print("DS18B20 ");
@@ -478,9 +382,9 @@ bool updateDs18b20Sampling() {
   }
 
   if (
-      static_cast<uint32_t>(
-          nowMs - lastTemperatureConversionStartMs
-      ) >= DS18B20_SAMPLE_PERIOD_MS
+    static_cast<uint32_t>(
+      nowMs - lastTemperatureConversionStartMs
+    ) >= DS18B20_SAMPLE_PERIOD_MS
   ) {
     startDs18b20Conversion();
   }
@@ -501,11 +405,11 @@ void ecgSamplerTask(void *) {
       }
 
       chunk.samples[i] =
-          static_cast<uint16_t>(analogRead(PIN_ECG_OUT));
+      static_cast<uint16_t>(analogRead(PIN_ECG_OUT));
 
       chunk.leadOff =
-          (digitalRead(PIN_ECG_LO_PLUS) ? 0x01 : 0) |
-          (digitalRead(PIN_ECG_LO_MINUS) ? 0x02 : 0);
+      (digitalRead(PIN_ECG_LO_PLUS) ? 0x01 : 0) |
+      (digitalRead(PIN_ECG_LO_MINUS) ? 0x02 : 0);
 
       vTaskDelayUntil(&lastWake, samplePeriod);
     }
@@ -517,10 +421,10 @@ void ecgSamplerTask(void *) {
 }
 
 void appendUnsignedArray(
-    String &json,
-    const PulseExpressRawSample *samples,
-    size_t count,
-    bool red
+  String &json,
+  const PulseExpressRawSample *samples,
+  size_t count,
+  bool red
 ) {
   for (size_t i = 0; i < count; ++i) {
     if (i != 0) {
@@ -528,7 +432,7 @@ void appendUnsignedArray(
     }
 
     const uint32_t value =
-        red ? samples[i].red : samples[i].ir;
+    red ? samples[i].red : samples[i].ir;
 
     json += String(static_cast<unsigned long>(value));
   }
@@ -538,49 +442,49 @@ void appendUint64(String &json, uint64_t value) {
   char buffer[32];
 
   snprintf(
-      buffer,
-      sizeof(buffer),
-      "%llu",
-      static_cast<unsigned long long>(value)
+    buffer,
+    sizeof(buffer),
+           "%llu",
+           static_cast<unsigned long long>(value)
   );
 
   json += buffer;
 }
 
 void sendVitalsJson(
-    const EcgChunk *ecg,
-    const PulseExpressRawSample *ppgSamples,
-    size_t ppgCount,
-    uint64_t ppgFirstMonotonicUs,
-    bool includeTemperature
+  const EcgChunk *ecg,
+  const PulseExpressRawSample *ppgSamples,
+  size_t ppgCount,
+  uint64_t ppgFirstMonotonicUs,
+  bool includeTemperature
 ) {
   if (!SerialBT.hasClient() || !clockSynced) {
     return;
   }
 
   const bool hasPpg =
-      ppgSamples != nullptr && ppgCount > 0;
+  ppgSamples != nullptr && ppgCount > 0;
 
   const bool hasTemperature =
-      includeTemperature && hasDs18b20Sensor();
+  includeTemperature && hasDs18b20Sensor();
 
   if (
-      ecg == nullptr &&
-      !hasPpg &&
-      !hasTemperature
+    ecg == nullptr &&
+    !hasPpg &&
+    !hasTemperature
   ) {
     return;
   }
 
   const uint64_t firstMonotonicUs =
-      ecg != nullptr
-          ? ecg->firstMonotonicUs
-          : (hasPpg
-                 ? ppgFirstMonotonicUs
-                 : latestTemperatureMonotonicUs);
+  ecg != nullptr
+  ? ecg->firstMonotonicUs
+  : (hasPpg
+  ? ppgFirstMonotonicUs
+  : latestTemperatureMonotonicUs);
 
   const uint64_t firstTimestamp =
-      synchronizedTimestamp(firstMonotonicUs);
+  synchronizedTimestamp(firstMonotonicUs);
 
   String json;
   json.reserve(1800);
@@ -592,8 +496,8 @@ void sendVitalsJson(
   appendUint64(json, firstTimestamp);
 
   json +=
-      ",\"timestamp_clock\":\"unix_us\","
-      "\"timestamp_source\":\"";
+  ",\"timestamp_clock\":\"unix_us\","
+  "\"timestamp_source\":\"";
 
   if (ecg != nullptr) {
     json += "ecg";
@@ -619,8 +523,8 @@ void sendVitalsJson(
 
   json += ",\"lead_off\":";
   json += ecg != nullptr
-              ? String(ecg->leadOff)
-              : "null";
+  ? String(ecg->leadOff)
+  : "null";
 
   json += ",\"ppg_sample_rate_hz\":";
   json += String(PPG_SAMPLE_RATE_HZ);
@@ -628,8 +532,8 @@ void sendVitalsJson(
   json += ",\"ppg_first_sample_timestamp_us\":";
   if (hasPpg) {
     appendUint64(
-        json,
-        synchronizedTimestamp(ppgFirstMonotonicUs)
+      json,
+      synchronizedTimestamp(ppgFirstMonotonicUs)
     );
   } else {
     json += "null";
@@ -638,20 +542,20 @@ void sendVitalsJson(
   json += ",\"ppg_red\":[";
   if (hasPpg) {
     appendUnsignedArray(
-        json,
-        ppgSamples,
-        ppgCount,
-        true
+      json,
+      ppgSamples,
+      ppgCount,
+      true
     );
   }
 
   json += "],\"ppg_ir\":[";
   if (hasPpg) {
     appendUnsignedArray(
-        json,
-        ppgSamples,
-        ppgCount,
-        false
+      json,
+      ppgSamples,
+      ppgCount,
+      false
     );
   }
   json += ']';
@@ -662,10 +566,10 @@ void sendVitalsJson(
   json += ",\"ds18b20_sample_timestamp_us\":";
   if (hasTemperature) {
     appendUint64(
-        json,
-        synchronizedTimestamp(
-            latestTemperatureMonotonicUs
-        )
+      json,
+      synchronizedTimestamp(
+        latestTemperatureMonotonicUs
+      )
     );
   } else {
     json += "null";
@@ -695,8 +599,8 @@ void sendVitalsJson(
       if (temperatureSensors[i].present) {
         json += '\"';
         appendRomAddress(
-            json,
-            temperatureSensors[i].address
+          json,
+          temperatureSensors[i].address
         );
         json += '\"';
       } else {
@@ -715,7 +619,7 @@ void sendVitalsJson(
 
       if (temperatureSensors[i].valid) {
         json += String(
-            temperatureSensors[i].raw1Over16C
+          temperatureSensors[i].raw1Over16C
         );
       } else {
         json += "null";
@@ -732,8 +636,8 @@ void sendVitalsJson(
       }
 
       json += temperatureSensors[i].valid
-                  ? "true"
-                  : "false";
+      ? "true"
+      : "false";
     }
   }
   json += ']';
@@ -747,7 +651,7 @@ void sendVitalsJson(
 
       if (temperatureSensors[i].valid) {
         json += String(
-            temperatureSensors[i].resolutionBits
+          temperatureSensors[i].resolutionBits
         );
       } else {
         json += "null";
@@ -757,10 +661,10 @@ void sendVitalsJson(
   json += ']';
 
   json +=
-      ",\"heart_rate_bpm\":null,"
-      "\"spo2_percent\":null,"
-      "\"spo2_confidence_percent\":null,"
-      "\"ppg_measurement_timestamp_us\":null";
+  ",\"heart_rate_bpm\":null,"
+  "\"spo2_percent\":null,"
+  "\"spo2_confidence_percent\":null,"
+  "\"ppg_measurement_timestamp_us\":null";
 
   json += ",\"dropped_ecg_chunks\":";
   json += String(droppedEcgChunks);
@@ -776,40 +680,40 @@ void setup() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   Wire.setClock(100000);
 
+  // Use the backward-compatible SSP API, then explicitly select NoInputNoOutput.
+  // This works with the Arduino-ESP32 2.x core pinned in platformio.ini.
+  SerialBT.enableSSP();
+  SerialBT.onAuthComplete([](bool success) {
+    Serial.printf("[BT] Authentication: %s\n", success ? "SUCCESS" : "FAILED");
+  });
   if (!SerialBT.begin("VitalMind-Vitals")) {
-    Serial.println("Bluetooth startup failed. Reset ESP32 and check board selection.");
+    Serial.println("Bluetooth failed to start");
     while (true) delay(1000);
   }
-  Serial.println("Bluetooth started: VitalMind-Vitals");
-
-    pulseExpress.setDebug(&Serial);
-
-    const PulseExpressStatus beginStatus =
-        pulseExpress.begin();
-
-  if (beginStatus != PulseExpressStatus::Ok) {
-    Serial.printf(
-        "Pulse Express begin failed: 0x%02X\n",
-        static_cast<uint8_t>(beginStatus)
-    );
-
-    while (true) {
-      delay(1000);
-    }
+  esp_bt_io_cap_t btIoCapability = ESP_BT_IO_CAP_NONE;
+  const esp_err_t btSecurityStatus = esp_bt_gap_set_security_param(
+    ESP_BT_SP_IOCAP_MODE, &btIoCapability, sizeof(btIoCapability));
+  if (btSecurityStatus != ESP_OK) {
+    Serial.printf("[BT] Pairing configuration failed: %d\n", btSecurityStatus);
+    while (true) delay(1000);
   }
 
-  const PulseExpressStatus modeStatus =
-      pulseExpress.startRaw();
+  // Pairing cleanup is disabled because this Arduino-ESP32 BluetoothSerial
+  // version does not provide deleteAllBondedDevices() or
+  // getNumberOfBondedDevices().
+  Serial.println("[BT] SSP NoInputNoOutput ready: VitalMind-Vitals");
 
-  if (modeStatus != PulseExpressStatus::Ok) {
-    Serial.printf(
-        "Pulse Express raw mode failed: 0x%02X\n",
-        static_cast<uint8_t>(modeStatus)
-    );
-
-    while (true) {
-      delay(1000);
-    }
+  const PulseExpressStatus beginStatus = pulseExpress.begin();
+  Serial.printf("Pulse Express begin: 0x%02X\n", static_cast<uint8_t>(beginStatus));
+  if (beginStatus == PulseExpressStatus::Ok) {
+    const auto version = pulseExpress.version();
+    Serial.printf("Hub firmware: %u.%u.%u\n", version.major, version.minor, version.patch);
+    const PulseExpressStatus modeStatus = pulseExpress.startRaw();
+    Serial.printf("Pulse Express startRaw: 0x%02X\n", static_cast<uint8_t>(modeStatus));
+    pulseExpressReady = modeStatus == PulseExpressStatus::Ok;
+  }
+  if (!pulseExpressReady) {
+    Serial.println("PPG unavailable; continuing DS18B20/optional ECG tests.");
   }
 
   discoverDs18b20Sensors();
@@ -818,75 +722,82 @@ void setup() {
   if (AD8232_PRESENT) {
     analogReadResolution(12);
     analogSetPinAttenuation(
-        PIN_ECG_OUT,
-        ADC_11db
+      PIN_ECG_OUT,
+      ADC_11db
     );
 
     pinMode(PIN_ECG_LO_PLUS, INPUT);
     pinMode(PIN_ECG_LO_MINUS, INPUT);
 
     ecgQueue =
-        xQueueCreate(8, sizeof(EcgChunk));
+    xQueueCreate(8, sizeof(EcgChunk));
 
     xTaskCreatePinnedToCore(
-        ecgSamplerTask,
-        "ecg-sampler",
-        4096,
-        nullptr,
-        2,
-        nullptr,
-        1
+      ecgSamplerTask,
+      "ecg-sampler",
+      4096,
+      nullptr,
+      2,
+      nullptr,
+      1
     );
   }
 
+  debugStartMs = millis();
   Serial.println(
-      "Pulse Express raw PPG + DS18B20 mode started; "
-      "pair VitalMind-Vitals"
+    "Raw PPG + DS18B20 test started; "
+    "pair VitalMind-Vitals"
   );
-  Serial.println("Waiting for Bluetooth receiver clock synchronization before streaming.");
 }
 
 void loop() {
+  updateConnectionState();
+  printVitalsDebug();
   handleBluetoothCommands();
 
   const bool haveNewTemperatureSample =
-      updateDs18b20Sampling();
+  updateDs18b20Sampling();
 
-  while (true) {
+  while (pulseExpressReady) {
     PulseExpressRawSample raw[PPG_SAMPLES_PER_PACKET];
     size_t count = 0;
 
     const PulseExpressStatus status =
-        pulseExpress.readRaw(
-            raw,
-            PPG_SAMPLES_PER_PACKET,
-            &count,
-            true
-        );
+    pulseExpress.readRaw(
+      raw,
+      PPG_SAMPLES_PER_PACKET,
+      &count,
+      true
+    );
 
     if (status == PulseExpressStatus::Ok) {
       if (count == 0) {
         break;
       }
 
+      debugPpgSamples += count;
+      debugRed = raw[count - 1].red;
+      debugIr = raw[count - 1].ir;
+      haveDebugPpg = true;
+      lastDebugPpgMs = millis();
       const uint64_t readCompleteUs =
-          esp_timer_get_time();
+      esp_timer_get_time();
 
       const uint64_t spanUs =
-          (
-              static_cast<uint64_t>(count - 1) *
-              1000000ULL
-          ) / PPG_SAMPLE_RATE_HZ;
+      (
+        static_cast<uint64_t>(count - 1) *
+        1000000ULL
+      ) / PPG_SAMPLE_RATE_HZ;
 
       const uint64_t firstUs =
-          readCompleteUs - spanUs;
+      readCompleteUs - spanUs;
 
       sendVitalsJson(
-          nullptr,
-          raw,
-          count,
-          firstUs,
-          false
+        nullptr,
+        raw,
+        count,
+        firstUs,
+        false
       );
 
       if (count < PPG_SAMPLES_PER_PACKET) {
@@ -898,13 +809,14 @@ void loop() {
     }
 
     if (
-        status !=
-        PulseExpressStatus::NoDataAvailable
+      status !=
+      PulseExpressStatus::NoDataAvailable
     ) {
-      Serial.printf(
-          "Pulse Express raw read error: 0x%02X\n",
-          static_cast<uint8_t>(status)
-      );
+      static uint32_t lastErrorMs = 0;
+      if (millis() - lastErrorMs >= 1000) {
+        Serial.printf("Pulse Express raw read error: 0x%02X\n", static_cast<uint8_t>(status));
+        lastErrorMs = millis();
+      }
       delay(5);
     }
 
@@ -915,27 +827,29 @@ void loop() {
     EcgChunk chunk;
 
     while (
-        xQueueReceive(ecgQueue, &chunk, 0) ==
-        pdTRUE
+      xQueueReceive(ecgQueue, &chunk, 0) ==
+      pdTRUE
     ) {
+      debugEcgSamples += ECG_SAMPLES_PER_PACKET;
+      debugEcg = chunk.samples[ECG_SAMPLES_PER_PACKET - 1];
+      debugLeadOff = chunk.leadOff;
       sendVitalsJson(
-          &chunk,
-          nullptr,
-          0,
-          0,
-          false
+        &chunk,
+        nullptr,
+        0,
+        0,
+        false
       );
     }
   }
 
   if (haveNewTemperatureSample) {
     sendVitalsJson(
-        nullptr,
-        nullptr,
-        0,
-        0,
-        true
+      nullptr,
+      nullptr,
+      0,
+      0,
+      true
     );
   }
 }
-#endif // VITALMIND_DIRECT_SENSOR_TEST
