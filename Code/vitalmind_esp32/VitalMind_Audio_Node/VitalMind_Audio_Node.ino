@@ -4,7 +4,10 @@
   Sends small binary fragments. No averaging, filtering, VAD or ML is done.
   The laptop performs a PING/PONG clock exchange, then sends OFFSET,<us>.
 */
+// 1 = microphone diagnostics over USB; 0 = original Bluetooth streaming.
+#define VITALMIND_AUDIO_SERIAL_TEST 0
 #include <Arduino.h>
+#include <limits.h>
 #include <BluetoothSerial.h>
 #include "driver/i2s.h"
 #include "esp_timer.h"
@@ -114,16 +117,26 @@ void setupI2s() {
     .data_out_num = I2S_PIN_NO_CHANGE,
     .data_in_num = PIN_I2S_DIN
   };
-  i2s_driver_install(I2S_PORT, &config, 0, nullptr);
-  i2s_set_pin(I2S_PORT, &pins);
+  esp_err_t status = i2s_driver_install(I2S_PORT, &config, 0, nullptr);
+  if (status == ESP_OK) status = i2s_set_pin(I2S_PORT, &pins);
+  if (status != ESP_OK) {
+    Serial.printf("I2S initialization failed: %d\n", static_cast<int>(status));
+    while (true) delay(1000);
+  }
   i2s_zero_dma_buffer(I2S_PORT);
 }
 
 void setup() {
   Serial.begin(115200);
+  delay(1000);
   setupI2s();
+#if VITALMIND_AUDIO_SERIAL_TEST
+  Serial.println("USB microphone test: BCLK=26 WS=25 SD=33, stereo 16000 Hz");
+  Serial.println("Speak near each microphone; watch ranges and nonzero sample counts.");
+#else
   SerialBT.begin("VitalMind-Audio");
   Serial.println("Pair the laptop with VitalMind-Audio");
+#endif
 }
 
 void loop() {
@@ -131,17 +144,56 @@ void loop() {
   static uint8_t payload[FRAMES_PER_PACKET * 2 * 3];
   size_t bytesRead = 0;
 
+#if !VITALMIND_AUDIO_SERIAL_TEST
   handleBluetoothCommands();
+#endif
   if (i2s_read(I2S_PORT, i2sWords, sizeof(i2sWords), &bytesRead,
-               portMAX_DELAY) != ESP_OK) {
+               pdMS_TO_TICKS(250)) != ESP_OK) {
+    Serial.println("I2S read failed");
+    delay(100);
     return;
   }
   const uint64_t completedUs = static_cast<uint64_t>(esp_timer_get_time());
+#if !VITALMIND_AUDIO_SERIAL_TEST
   handleBluetoothCommands();
+#endif
 
   const uint16_t frames = bytesRead / (sizeof(int32_t) * 2);
   if (frames == 0) return;
 
+#if VITALMIND_AUDIO_SERIAL_TEST
+  static uint32_t reportMs = millis();
+  static uint32_t totalFrames = 0;
+  static uint32_t nonzero[2] = {0, 0};
+  static int32_t minimum[2] = {INT32_MAX, INT32_MAX};
+  static int32_t maximum[2] = {INT32_MIN, INT32_MIN};
+  for (uint16_t i = 0; i < frames; ++i) {
+    const int32_t values[2] = {i2sWords[i * 2 + 1] >> 8, i2sWords[i * 2] >> 8};
+    for (int channel = 0; channel < 2; ++channel) {
+      if (values[channel] < minimum[channel]) minimum[channel] = values[channel];
+      if (values[channel] > maximum[channel]) maximum[channel] = values[channel];
+      if (values[channel] != 0) ++nonzero[channel];
+    }
+  }
+  totalFrames += frames;
+  const uint32_t now = millis();
+  const uint32_t elapsed = now - reportMs;
+  if (elapsed >= 1000) {
+    Serial.printf("AUDIO frames/s=%.0f | left=[%ld,%ld] nonzero=%lu | right=[%ld,%ld] nonzero=%lu\n",
+      totalFrames * 1000.0 / elapsed,
+      static_cast<long>(minimum[0]), static_cast<long>(maximum[0]), static_cast<unsigned long>(nonzero[0]),
+      static_cast<long>(minimum[1]), static_cast<long>(maximum[1]), static_cast<unsigned long>(nonzero[1]));
+    if (nonzero[0] == 0 && nonzero[1] == 0)
+      Serial.println("Both channels zero: verify PCB power, SD, clocks and L/R straps.");
+    reportMs = now;
+    totalFrames = 0;
+    for (int channel = 0; channel < 2; ++channel) {
+      nonzero[channel] = 0;
+      minimum[channel] = INT32_MAX;
+      maximum[channel] = INT32_MIN;
+    }
+  }
+#else
   for (uint16_t i = 0; i < frames; ++i) {
     // Reorder I2S RIGHT_LEFT words into payload [left,right].
     writeSigned24Le(&payload[i * 6], i2sWords[i * 2 + 1]);
@@ -175,4 +227,5 @@ void loop() {
     SerialBT.write(reinterpret_cast<const uint8_t *>(&header), sizeof(header));
     SerialBT.write(payload, header.payload_bytes);
   }
+#endif // VITALMIND_AUDIO_SERIAL_TEST
 }
