@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 from audio_preview import AudioPreview, make_wav
 from camera_preview import CameraPreview
+from vitals_processing import PPGEstimator, temperature_celsius
 
 
 class LiveState:
@@ -25,6 +26,7 @@ class LiveState:
             for name, enabled in (("audio", audio), ("vitals", vitals))}
         self.traces = {name: deque(maxlen=1200) for name in ("left", "right", "red", "ir", "ecg")}
         self.temperatures, self.lead_off = {}, None
+        self.ppg_estimator = PPGEstimator()
         self.audio_preview = AudioPreview(5)
         self.audio_levels = None
 
@@ -68,6 +70,8 @@ class LiveState:
 
     def vitals(self, packet, ecg, ppg, temperature, valid, labels):
         with self.lock:
+            if packet["packet_number"] == 0 and self.nodes["vitals"]["previous"] is not None:
+                self.ppg_estimator.reset()
             stamp = packet["first_sample_timestamp_us"]
             rate = packet.get("ppg_sample_rate_hz", 100)
             if len(ppg):
@@ -76,6 +80,9 @@ class LiveState:
                 stamp = max(stamp, packet["ds18b20_sample_timestamp_us"])
             self._packet("vitals", int(packet["packet_number"]), stamp, len(ppg), rate)
             self.lead_off = packet.get("lead_off")
+            if len(ppg):
+                self.ppg_estimator.add(packet.get("ppg_first_sample_timestamp_us") or
+                    packet["first_sample_timestamp_us"], rate, ppg)
             for samples, names, first, sample_rate in (
                 (ecg, ("ecg",), packet["first_sample_timestamp_us"], packet.get("ecg_sample_rate_hz", 500)),
                 (ppg, ("red", "ir"), packet.get("ppg_first_sample_timestamp_us") or packet["first_sample_timestamp_us"], rate),
@@ -86,7 +93,7 @@ class LiveState:
                         self.traces[name].append([timestamp, int(sample if len(names)==1 else sample[channel])])
             if len(temperature):
                 for i, label in enumerate(labels):
-                    self.temperatures[label] = dict(value=int(temperature[0][i])/16 if valid[0][i] else None,
+                    self.temperatures[label] = dict(value=temperature_celsius(temperature[0][i], label, valid[0][i]),
                         timestamp_us=int(packet["ds18b20_sample_timestamp_us"]), received=time.monotonic())
 
     def snapshot(self):
@@ -105,14 +112,14 @@ class LiveState:
                     target_rate_hz=v["target_rate_hz"], last_timestamp_us=v["last_timestamp_us"],
                     sample_age_s=None if v["last_timestamp_us"] is None else round((epoch_us-v["last_timestamp_us"])/1e6, 3))
             rate, end, chunks = self.audio_preview.snapshot()
-            duration = 0 if not chunks else (end-max(chunks[0][0], end-5_000_000))/1e6
+            duration = 0 if not chunks else sum(len(samples) for _, samples in chunks)/rate
             return dict(demo=self.demo, session=self.session, errors=list(self.errors), nodes=nodes,
                 traces={name:list(points) for name, points in self.traces.items()},
                 temperatures={name:dict(value=v["value"], age_s=round(now-v["received"],2), timestamp_us=v["timestamp_us"])
                               for name,v in self.temperatures.items()}, lead_off=self.lead_off,
                 audio_clip=dict(available=bool(chunks) and nodes["audio"]["age_s"]<3,
                                 duration_s=round(duration,2), sample_rate_hz=rate),
-                audio_levels=self.audio_levels)
+                audio_levels=self.audio_levels, ppg_vitals=self.ppg_estimator.snapshot())
 
     def wav(self, channel, normalize):
         with self.lock:
@@ -174,6 +181,7 @@ def handler_for(state, camera, page):
                     wav, meta=state.wav(query.get("channel",["stereo"])[0], query.get("normalize",["0"])[0]=="1")
                     self.respond(200, wav, "audio/wav", {"X-Audio-Duration":meta["duration_s"],
                         "X-Audio-Missing-Frames":meta["missing_frames"], "X-Audio-Received-Frames":meta["received_frames"],
+                        "X-Audio-Layout":meta["layout"],
                         "Content-Disposition":'inline; filename="vitalmind_latest.wav"'})
                 except ValueError as error:
                     self.respond(503, str(error).encode(), "text/plain; charset=utf-8")

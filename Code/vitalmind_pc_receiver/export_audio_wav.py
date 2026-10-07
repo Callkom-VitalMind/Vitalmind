@@ -1,4 +1,4 @@
-"""Export saved VitalMind NPZ audio windows as WAV, preserving timing gaps."""
+"""Export received audio consecutively; --preserve-gaps uses raw timestamps."""
 import argparse
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ import wave
 import numpy as np
 
 
-def export_window(source, output, channel="stereo", normalize=False):
+def export_window(source, output, channel="stereo", normalize=False, preserve_gaps=False):
     with np.load(source, allow_pickle=False) as data:
         audio = data["audio_stereo_int24_in_int32"].astype(np.float64)
         timestamps = data["audio_timestamp_unix_us"].astype(np.int64)
@@ -19,10 +19,13 @@ def export_window(source, output, channel="stereo", normalize=False):
         raise ValueError("Audio samples/timestamps must match and have two channels")
     if rate <= 0 or end <= start:
         raise ValueError("Invalid sample rate or window duration")
-    frame_count = int(round((end - start) * rate / 1_000_000))
+    if channel not in ("stereo", "left", "right", "mix"):
+        raise ValueError("Invalid audio channel")
+    frame_count = int(round((end - start) * rate / 1_000_000)) if preserve_gaps else len(audio)
     if frame_count > 10_000_000:
         raise ValueError("Window is too large")
-    indices = np.rint((timestamps - start).astype(np.float64) * rate / 1_000_000).astype(np.int64)
+    indices = (np.rint((timestamps - start).astype(np.float64) * rate / 1_000_000).astype(np.int64)
+               if preserve_gaps else np.arange(len(audio), dtype=np.int64))
     valid = (indices >= 0) & (indices < frame_count)
     if not valid.any():
         return None
@@ -52,7 +55,9 @@ def export_window(source, output, channel="stereo", normalize=False):
     metadata = dict(source=str(source), sample_rate_hz=rate, channels=pcm.shape[1],
         duration_s=frame_count / rate, received_frames=received_frames,
         missing_frames=frame_count - received_frames, normalized=normalize,
-        window_start_unix_us=start)
+        window_start_unix_us=start,
+        layout="timestamp_gaps" if preserve_gaps else "consecutive_received_samples",
+        timestamp_gaps_preserved=preserve_gaps, capture_gaps_reconstructed=False)
     output.with_suffix(".json").write_text(json.dumps(metadata, indent=2))
     return metadata
 
@@ -63,16 +68,17 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("wav"))
     parser.add_argument("--channel", choices=("stereo", "left", "right", "mix"), default="stereo")
     parser.add_argument("--normalize", action="store_true", help="Boost playback volume; also boosts noise")
+    parser.add_argument("--preserve-gaps", action="store_true", help="Insert silence using raw timestamps; default joins received samples for playback")
     args = parser.parse_args()
     files = sorted((args.session / "windows").glob("window_*.npz"))
     if not files:
         parser.error("No window files found under the selected session/windows")
     count = 0
     for source in files:
-        result = export_window(source, args.output / (source.stem + ".wav"), args.channel, args.normalize)
+        result = export_window(source, args.output / (source.stem + ".wav"), args.channel, args.normalize, args.preserve_gaps)
         if result is not None:
             count += 1
-            print(f"{source.stem}.wav: {result['received_frames']} frames, {result['missing_frames']} missing")
+            print(f"{source.stem}.wav: {result['received_frames']} received frames, {result['missing_frames']} silent frames inserted ({result['layout']})")
     print(f"Exported {count} audio windows to {args.output}")
 
 

@@ -7,7 +7,10 @@ ADC counts. This receiver only parses, timestamps and stores raw data. It does
 not calculate HR, SpO2, or temperature in degrees Celsius.
 
 Output is lossless five-second NumPy windows plus the original received
-packets. A later preprocessing/synchronization script can consume the arrays.
+packets. Recording also creates audio_continuous.wav by joining received
+samples, without adding timestamp-derived silence. Its playback timeline does
+not reconstruct capture gaps; the original packet timestamps remain available.
+A later preprocessing/synchronization script can consume the raw arrays.
 Use --vitals-only or --audio-only to test either ESP independently.
 With neither option, record both synchronized streams together.
 """
@@ -20,7 +23,9 @@ import os
 import struct
 import threading
 import time
+import wave
 from collections import defaultdict
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -537,6 +542,7 @@ def audio_worker(
         serial.Serial(port_name, 115200, timeout=0.2, write_timeout=1) as port,
         (session / "audio_packets.bin").open("ab") if record else open(os.devnull, "ab") as packet_file,
         (session / "audio_index.csv").open("a", newline="", encoding="utf-8") if record else open(os.devnull, "a", newline="", encoding="utf-8") as index_file,
+        wave.open(str(session / "audio_continuous.wav"), "wb") if record else nullcontext(None) as continuous_wav,
     ):
         writer = csv.writer(index_file)
         if index_file.tell() == 0:
@@ -551,6 +557,11 @@ def audio_worker(
                 ]
             )
 
+        if continuous_wav is not None:
+            continuous_wav.setnchannels(2)
+            continuous_wav.setsampwidth(2)
+            continuous_wav.setframerate(16000)
+        continuous_rate = None
         synchronize_clock(port)
         previous_packet: int | None = None
 
@@ -570,6 +581,8 @@ def audio_worker(
                 and sensor_type == AUDIO_SENSOR_TYPE
                 and channels == 2
                 and width == 3
+                and frames > 0
+                and 0 < rate_hz <= 192000
                 and payload_len == frames * channels * width
                 and payload_len <= 4096
             )
@@ -600,6 +613,13 @@ def audio_worker(
             index_file.flush()
 
             audio = decode_signed_24le(payload).reshape(frames, 2)
+            if continuous_wav is not None:
+                if continuous_rate is None:
+                    continuous_rate = rate_hz
+                    continuous_wav.setframerate(rate_hz)
+                elif rate_hz != continuous_rate:
+                    raise ValueError("Audio sample rate changed during continuous recording")
+                continuous_wav.writeframesraw((audio >> 8).astype("<i2").tobytes())
             windows.add_regular_samples("audio", first_us, rate_hz, audio)
             if live is not None:
                 live.audio(packet_no, first_us, rate_hz, audio)

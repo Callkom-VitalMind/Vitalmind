@@ -1,1 +1,6 @@
 Code/vitalmind_pc_receiver/captures/
+Code/vitalmind_update_package/
+Code/vitalmind_update_backup_*/
+Code/VitalMind_Current_Code.zip
+__pycache__/
+*.pyc

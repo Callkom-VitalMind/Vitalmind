@@ -1,8 +1,8 @@
 # VitalMind Jetson mid-evaluation bundle
 
-This package receives the existing VitalMind ESP32 streams on Jetson, performs lightweight audio preparation, and serves a local browser dashboard. It includes raw PPG/ECG plots (when present), temperatures in Celsius, microphone waveforms, playback of the latest up to five seconds, a USB camera preview, actual acquisition rates, timestamps, sequence gaps, and stale/error indicators. It contains no AI models, transcription, HR/SpO2 inference, or video recording.
+This package receives the existing VitalMind ESP32 streams on Jetson, performs lightweight audio preparation, and serves a local browser dashboard. It includes estimated HR and SpO2 from raw red/IR PPG, raw ECG plots (when present), calibrated temperatures in Celsius, microphone waveforms, playback of the latest up to five seconds, a USB camera preview, actual acquisition rates, timestamps, sequence gaps, and stale/error indicators. These dashboard PPG estimates use signal processing, not a trained model, and SpO2 requires reference calibration. Dashboard mode includes no transcription or video recording.
 
-The host code expects the existing VitalMind PING/PONG synchronization protocol, AUD2 binary stereo int24 audio packets, and newline-delimited vitals JSON. It does not change ESP32 firmware. A USB serial monitor showing readings alone does not prove that Bluetooth packets match this protocol.
+The host code expects the existing VitalMind PING/PONG synchronization protocol, AUD2 binary stereo int24 audio packets, and newline-delimited vitals JSON. The updated audio sketch resets clock synchronization on Bluetooth connection changes; re-upload it to use the reconnect fix. Its pins and binary protocol are unchanged. A USB serial monitor showing readings alone does not prove that Bluetooth packets match this protocol.
 
 ## 1. Copy and extract
 
@@ -160,11 +160,11 @@ Reuse the SSH tunnel and refresh the dashboard. Speak near the microphone. Selec
 
 ## 6. What processing does now
 
-Jetson decodes signed int24 audio, keeps a bounded five-second buffer, preserves timestamp gaps as silence, removes DC offset, and converts it to PCM16 WAV for browser playback. WAV preparation happens on demand in memory. It does not clean noise, recognize speech, diagnose conditions, or reconstruct lost samples. Raw recordings are unchanged by preview volume boosting.
+Jetson decodes signed int24 audio, keeps a bounded five-second buffer, joins received samples consecutively without timestamp-derived silence, removes DC offset, and converts it to PCM16 WAV for browser playback. WAV preparation happens on demand in memory. It does not clean noise, recognize speech, diagnose conditions, or reconstruct lost samples. Raw recordings are unchanged by preview volume boosting.
 
 The camera captures at a requested 640x480 and 10 FPS by default. The browser requests the newest frame at up to 5 FPS. Actual FPS and camera read failures appear on the dashboard; requested settings depend on camera support. There is no accumulating video buffer or saved video. Camera timestamps are taken after frame reads on Jetson, so frame-accurate audio/video synchronization is not measured.
 
-The dashboard distinguishes configured sample rates from received rates over a recent window. Sequence gaps indicate missing packet numbers, not every possible corruption/drop. Host-minus-sample age is a timing estimate, not a calibrated one-way network latency measurement. Null HR/SpO2 and missing ECG reflect firmware data; this bundle does not infer them.
+The dashboard distinguishes configured sample rates from received rates over a recent window. Sequence gaps indicate missing packet numbers, not every possible corruption/drop. Host-minus-sample age is a timing estimate, not a calibrated one-way network latency measurement. The dashboard estimates HR from pulse intervals and SpO2 from the ratio of red/IR AC-to-DC components. It needs at least four seconds of usable PPG; weak, interrupted, irregular, or stale signals display dashes. Missing ECG reflects firmware data. Temperature offsets are +0.25 °C for skin and +0.50 °C for ambient, applied after raw / 16 conversion.
 
 ## 7. Optional recording (uses disk)
 
@@ -174,7 +174,7 @@ Default preview mode saves no sensor recordings. To deliberately record, stop th
 python dashboard_server.py --vitals-port /dev/rfcomm0 --audio-port /dev/rfcomm1 --camera /dev/video0 --record --debug
 ```
 
-Files are saved under `captures/session_*/` (raw audio packets/index, vitals JSON, five-second NPZ windows and metadata). Camera video is still not saved. Raw stereo int24 at 16 kHz is about 5.8 MB/minute before indexes and additional window storage. Watch available space and stop with Ctrl+C:
+Files are saved under `captures/session_*/` (raw audio packets/index, vitals JSON, five-second NPZ windows and metadata, plus consecutive stereo PCM16 `audio_continuous.wav`). Camera video is still not saved. Raw stereo int24 at 16 kHz is about 5.8 MB/minute before indexes and additional window storage. Watch available space and stop with Ctrl+C:
 
 ```bash
 df -h .
@@ -188,7 +188,7 @@ SESSION=$(find captures -maxdepth 1 -type d -name 'session_*' | sort | tail -n 1
 python export_audio_wav.py "$SESSION" --output wav --channel left --normalize
 ```
 
-This produces additional WAV/JSON files and uses more disk. Choose `stereo`, `left`, `right`, or `mix` as appropriate. Keep recordings only as long as needed for evaluation.
+This produces additional WAV/JSON files and uses more disk. Exports join received samples consecutively by default; add `--preserve-gaps` only when you deliberately want timestamp-derived silence. For the whole continuous recording, use `audio_continuous.wav` in the session directory. Continuous playback does not reconstruct missing captured samples or prove accurate acquisition timestamps. Choose `stereo`, `left`, `right`, or `mix` as appropriate. Keep recordings only as long as needed for evaluation.
 
 ## 8. Demo, recovery, and shutdown
 

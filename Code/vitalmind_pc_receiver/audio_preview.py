@@ -1,4 +1,4 @@
-"""Bounded, timestamp-aware PCM audio preview. No inference or disk writes."""
+"""Bounded consecutive-sample PCM preview. Original timestamps are retained."""
 from collections import deque
 import io
 import wave
@@ -11,22 +11,29 @@ class AudioPreview:
         self.chunks = deque()
         self.rate = None
         self.end_us = None
+        self.frames = 0
 
     def add(self, first_us, rate, samples):
         if not 0 < rate <= 192000 or len(samples) == 0:
             return
         first_us, rate = int(first_us), int(rate)
         end_us = first_us + int(round(len(samples) * 1_000_000 / rate))
-        if rate != self.rate or (self.end_us is not None and end_us < self.end_us):
+        if rate != self.rate:
             self.chunks.clear()
+            self.frames = 0
         self.rate, self.end_us = rate, end_us
         self.chunks.append((first_us, np.asarray(samples, dtype=np.int32).copy()))
-        cutoff = end_us - self.seconds * 1_000_000
-        while self.chunks and self.chunks[0][0] + len(self.chunks[0][1]) * 1_000_000 / rate <= cutoff:
-            self.chunks.popleft()
-        # Defensive bound even if timestamps never advance.
-        while sum(len(chunk) for _, chunk in self.chunks) > rate * (self.seconds + 1):
-            self.chunks.popleft()
+        self.frames += len(samples)
+        # Keep at most five seconds of received samples, regardless of timestamp
+        # jitter or Bluetooth stalls. Packet timestamps must not erase speech.
+        excess = max(0, self.frames - int(self.seconds * rate))
+        self.frames -= excess
+        while excess and self.chunks:
+            first, chunk = self.chunks.popleft()
+            removed = min(excess, len(chunk))
+            excess -= removed
+            if removed < len(chunk):
+                self.chunks.appendleft((first + removed * 1_000_000 // rate, chunk[removed:]))
 
     def snapshot(self):
         return self.rate, self.end_us, list(self.chunks)
@@ -38,19 +45,18 @@ def make_wav(snapshot, channel="stereo", normalize=False, seconds=5):
         raise ValueError("Waiting for audio samples")
     if channel not in ("stereo", "left", "right", "mix"):
         raise ValueError("Invalid audio channel")
-    start_us = max(chunks[0][0], end_us - seconds * 1_000_000)
-    count = max(1, int(round((end_us - start_us) * rate / 1_000_000)))
-    timeline = np.zeros((count, 2), dtype=np.float64)
-    occupied = np.zeros(count, dtype=bool)
+    timeline = np.concatenate([samples for _, samples in chunks], axis=0)
+    count = min(len(timeline), max(1, int(round(seconds * rate))))
+    skipped = len(timeline) - count
+    start_us = chunks[0][0]
     for first_us, samples in chunks:
-        timestamps = first_us + np.arange(len(samples), dtype=np.int64) * 1_000_000 // rate
-        indices = np.rint((timestamps - start_us) * rate / 1_000_000).astype(np.int64)
-        keep = (indices >= 0) & (indices < count)
-        timeline[indices[keep]] = samples[keep]
-        occupied[indices[keep]] = True
-    if occupied.any():
-        timeline[occupied] -= timeline[occupied].mean(axis=0)
-    timeline /= 256.0  # int24 to PCM16. Missing intervals remain zero.
+        if skipped < len(samples):
+            start_us = first_us + skipped * 1_000_000 // rate
+            break
+        skipped -= len(samples)
+    timeline = timeline[-count:].astype(np.float64)
+    timeline -= timeline.mean(axis=0)
+    timeline /= 256.0  # Signed int24 -> PCM16; no timestamp-derived silence.
     if channel == "left":
         timeline = timeline[:, :1]
     elif channel == "right":
@@ -68,7 +74,9 @@ def make_wav(snapshot, channel="stereo", normalize=False, seconds=5):
         wav.setsampwidth(2)
         wav.setframerate(rate)
         wav.writeframes(pcm.tobytes())
-    metadata = dict(duration_s=count / rate, received_frames=int(occupied.sum()),
-                    missing_frames=int((~occupied).sum()), start_unix_us=start_us,
-                    end_unix_us=end_us, sample_rate_hz=rate, channels=pcm.shape[1])
+    metadata = dict(duration_s=count / rate, received_frames=count,
+                    missing_frames=0, inserted_silence_frames=0,
+                    layout="consecutive_received_samples", capture_gaps_reconstructed=False,
+                    start_unix_us=start_us, end_unix_us=end_us,
+                    sample_rate_hz=rate, channels=pcm.shape[1])
     return output.getvalue(), metadata

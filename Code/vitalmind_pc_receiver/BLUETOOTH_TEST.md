@@ -14,7 +14,7 @@ python -m serial.tools.list_ports
 python receive_vitalmind.py --vitals-only --vitals-port COM8 --debug
 ```
 
-Replace COM8 with your outgoing Bluetooth port. Expect a synchronization message, increasing packet numbers, nonempty red/IR PPG arrays, and raw skin/ambient values. Temperature Celsius = raw / 16. HR and SpO2 are null in raw mode.
+Replace COM8 with your outgoing Bluetooth port. Expect a synchronization message, increasing packet numbers, nonempty red/IR PPG arrays, and raw skin/ambient values. The dashboard uses skin Celsius = raw / 16 + 0.25 and ambient Celsius = raw / 16 + 0.50. HR and SpO2 remain null in the raw firmware stream; the dashboard estimates them from recent red/IR PPG pulses.
 
 Stop the terminal receiver with Ctrl+C before starting the dashboard; only one application may own the Bluetooth port:
 
@@ -22,7 +22,7 @@ Stop the terminal receiver with Ctrl+C before starting the dashboard; only one a
 python dashboard_server.py --vitals-port COM8
 ```
 
-Open http://127.0.0.1:8000. The dashboard itself starts the receiver and records data. Do not run `receive_vitalmind.py` separately alongside it. Temperature cards and PPG traces should update; audio and ECG remain absent.
+Open http://127.0.0.1:8000. The dashboard itself starts the receiver and records data. Do not run `receive_vitalmind.py` separately alongside it. Temperature cards should update; the PPG panel shows estimated HR and SpO2 after at least four seconds of usable pulses. Weak or stale PPG displays dashes. SpO2 requires reference calibration; audio and ECG remain absent.
 
 For Jetson later, pair/configure the RFCOMM device, replace COM8 with its actual `/dev/rfcommN` path, and add `--host 0.0.0.0` to serve the dashboard on the trusted local network. Jetson hardware testing is pending.
 

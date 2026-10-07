@@ -8,6 +8,7 @@
 #define VITALMIND_AUDIO_SERIAL_TEST 0
 #include <Arduino.h>
 #include <limits.h>
+#include <atomic>
 #include <BluetoothSerial.h>
 #include "driver/i2s.h"
 #include "esp_timer.h"
@@ -30,6 +31,8 @@ BluetoothSerial SerialBT;
 uint32_t packetNumber = 0;
 int64_t epochOffsetUs = 0;
 bool clockSynced = false;
+std::atomic<uint32_t> bluetoothSessionVersion{0};
+uint32_t observedBluetoothSessionVersion = 0;
 char commandBuffer[48];
 size_t commandLength = 0;
 
@@ -75,14 +78,34 @@ uint64_t synchronizedTimestamp(uint64_t monotonicUs) {
   return static_cast<uint64_t>(static_cast<int64_t>(monotonicUs) + epochOffsetUs);
 }
 
+void bluetoothConnectionChanged(esp_spp_cb_event_t event, esp_spp_cb_param_t *) {
+  if (event == ESP_SPP_SRV_OPEN_EVT || event == ESP_SPP_CLOSE_EVT) {
+    bluetoothSessionVersion.fetch_add(1, std::memory_order_relaxed);
+  }
+}
+
 void handleBluetoothCommands() {
-  while (SerialBT.available()) {
+  const uint32_t sessionVersion = bluetoothSessionVersion.load(std::memory_order_relaxed);
+  if (sessionVersion != observedBluetoothSessionVersion) {
+    observedBluetoothSessionVersion = sessionVersion;
+    clockSynced = false;
+    epochOffsetUs = 0;
+    commandLength = 0;
+  }
+  if (!SerialBT.hasClient()) {
+    clockSynced = false;
+    commandLength = 0;
+    return;
+  }
+  while (SerialBT.available() &&
+         bluetoothSessionVersion.load(std::memory_order_relaxed) == observedBluetoothSessionVersion) {
     const char c = static_cast<char>(SerialBT.read());
     if (c == '\n') {
       commandBuffer[commandLength] = '\0';
       unsigned long long token = 0;
       long long receivedOffset = 0;
       if (sscanf(commandBuffer, "PING,%llu", &token) == 1) {
+        clockSynced = false; // Keep binary packets out of the PONG exchange.
         const unsigned long long localUs = esp_timer_get_time();
         SerialBT.printf("PONG,%llu,%llu\n", token, localUs);
       } else if (sscanf(commandBuffer, "OFFSET,%lld", &receivedOffset) == 1) {
@@ -134,7 +157,11 @@ void setup() {
   Serial.println("USB microphone test: BCLK=26 WS=25 SD=33, stereo 16000 Hz");
   Serial.println("Speak near each microphone; watch ranges and nonzero sample counts.");
 #else
-  SerialBT.begin("VitalMind-Audio");
+  SerialBT.register_callback(bluetoothConnectionChanged);
+  if (!SerialBT.begin("VitalMind-Audio")) {
+    Serial.println("Bluetooth startup failed");
+    while (true) delay(1000);
+  }
   Serial.println("Pair the laptop with VitalMind-Audio");
 #endif
 }
@@ -223,7 +250,8 @@ void loop() {
   header.crc16 = crc16Ccitt(payload, header.payload_bytes, header.crc16);
 
   // Wait for laptop clock synchronization before emitting timestamped packets.
-  if (SerialBT.hasClient() && clockSynced) {
+  if (SerialBT.hasClient() && clockSynced &&
+      bluetoothSessionVersion.load(std::memory_order_relaxed) == observedBluetoothSessionVersion) {
     SerialBT.write(reinterpret_cast<const uint8_t *>(&header), sizeof(header));
     SerialBT.write(payload, header.payload_bytes);
   }
