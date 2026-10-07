@@ -26,7 +26,7 @@ class LiveState:
             for name, enabled in (("audio", audio), ("vitals", vitals))}
         self.traces = {name: deque(maxlen=1200) for name in ("left", "right", "red", "ir", "ecg")}
         self.temperatures, self.lead_off = {}, None
-        self.ppg_estimator = PPGEstimator()
+        self.ppg_estimator = PPGEstimator(fifo_timing=True)
         self.audio_preview = AudioPreview(5)
         self.audio_levels = None
 
@@ -70,8 +70,7 @@ class LiveState:
 
     def vitals(self, packet, ecg, ppg, temperature, valid, labels):
         with self.lock:
-            if packet["packet_number"] == 0 and self.nodes["vitals"]["previous"] is not None:
-                self.ppg_estimator.reset()
+            use_ppg = self.ppg_estimator.observe_packet(packet["packet_number"])
             stamp = packet["first_sample_timestamp_us"]
             rate = packet.get("ppg_sample_rate_hz", 100)
             if len(ppg):
@@ -80,7 +79,7 @@ class LiveState:
                 stamp = max(stamp, packet["ds18b20_sample_timestamp_us"])
             self._packet("vitals", int(packet["packet_number"]), stamp, len(ppg), rate)
             self.lead_off = packet.get("lead_off")
-            if len(ppg):
+            if len(ppg) and use_ppg:
                 self.ppg_estimator.add(packet.get("ppg_first_sample_timestamp_us") or
                     packet["first_sample_timestamp_us"], rate, ppg)
             for samples, names, first, sample_rate in (

@@ -14,6 +14,11 @@ AC is the RMS of detrended, pulse-band-filtered samples; DC is the raw mean.
 The published SpO2 coefficients are a starting approximation, not calibration
 of this sensor. Check against a reference oximeter before interpreting values.
 Quality gates reject flat, weak, irregular, interrupted, or stale signals.
+For the current FIFO firmware, pulse intervals use sample counts at the
+declared sampling rate. FIFO-drain timestamps are estimates, not capture
+times; their jitter must not discard samples or determine heart rate.
+Packet sequence gaps, major contact-level changes and long interruptions restart estimation. Unreported
+sensor FIFO overruns cannot be detected by this host-only approximation.
 """
 from collections import deque
 import time
@@ -48,9 +53,15 @@ class PPGEstimator:
     STALE_S = 2.0
     MIN_BPM, MAX_BPM = 30.0, 240.0
     MIN_PERFUSION = 0.001
+    ANALYSIS_S = 6.0
+    # Sensor-specific optical floor, well above the ~600-count background in
+    # the supplied recording. Recalibrate if LED current/optical setup changes.
+    MIN_IR_DC = 5000.0
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, fifo_timing=False, min_ir_dc=MIN_IR_DC):
         self.clock = clock
+        self.fifo_timing = fifo_timing
+        self.min_ir_dc = float(min_ir_dc)
         self.reset()
 
     def reset(self):
@@ -59,6 +70,32 @@ class PPGEstimator:
         self.last_received = None
         self._cached = None
         self._computed_at = float("-inf")
+        self._packet_number = None
+        self._next_sample_us = None
+        self._source_end_us = None
+        self._last_dc = None
+
+    def observe_packet(self, number):
+        """Observe every vitals packet, including temperature-only packets.
+
+        Reject duplicates/out-of-order packets; restart after loss or reboot.
+        Packet numbers are the firmware's transport sequence, not sample IDs.
+        """
+        number = int(number)
+        previous = self._packet_number
+        if previous is not None:
+            if number == previous or (number < previous and number != 0):
+                return False
+            if number != previous + 1:
+                self.reset()
+        self._packet_number = number
+        return True
+
+    def _restart_samples(self, rate):
+        number = self._packet_number
+        self.reset()
+        self._packet_number = number
+        self.rate = rate
 
     def add(self, first_us, sample_rate_hz, samples):
         values = np.asarray(samples, dtype=np.float64)
@@ -70,11 +107,30 @@ class PPGEstimator:
             self.reset()
             return
         if self.rate != rate:
-            self.reset()
-            self.rate = rate
+            self._restart_samples(rate)
+        now = self.clock()
+        dc = float(np.median(values[:, 1]))
+        if (self._last_dc is not None and min(dc, self._last_dc) > 0
+                and max(dc, self._last_dc) / min(dc, self._last_dc) > 2.0):
+            # Do not mix finger placement/removal with the preceding pulse window.
+            self._restart_samples(rate)
+        source_end = int(first_us) + round((len(values) - 1) * 1_000_000 / rate)
+        if self.fifo_timing:
+            interrupted = (self.last_received is not None
+                           and now - self.last_received >= self.STALE_S)
+            source_jump = (self._source_end_us is not None
+                           and (int(first_us) - self._source_end_us > 750_000
+                                or source_end - self._source_end_us < -2_000_000))
+            if interrupted or source_jump:
+                self._restart_samples(rate)
+            timeline_start = (float(first_us) if self._next_sample_us is None
+                              else self._next_sample_us)
+        self._last_dc = dc
         added = False
         for index, (red, infrared) in enumerate(values):
-            timestamp = int(first_us) + round(index * 1_000_000 / rate)
+            timestamp = (round(timeline_start + index * 1_000_000 / rate)
+                         if self.fifo_timing else
+                         int(first_us) + round(index * 1_000_000 / rate))
             if self.samples and timestamp <= self.samples[-1][0]:
                 continue  # Do not count overlapping/repeated samples twice.
             if self.samples and timestamp - self.samples[-1][0] > 250_000:
@@ -83,7 +139,10 @@ class PPGEstimator:
             self.samples.append((timestamp, float(red), float(infrared)))
             added = True
         if added:
-            self.last_received = self.clock()
+            self.last_received = now
+            self._source_end_us = source_end
+            if self.fifo_timing:
+                self._next_sample_us = timeline_start + len(values) * 1_000_000 / rate
             cutoff = self.samples[-1][0] - self.WINDOW_S * 1_000_000
             capacity = int(self.WINDOW_S * rate) + 1
             while self.samples and (self.samples[0][0] < cutoff
@@ -93,7 +152,8 @@ class PPGEstimator:
     def _empty(self, status, message):
         return dict(heart_rate_bpm=None, spo2_percent=None, status=status,
                     message=message, source="host_ppg_estimate",
-                    timestamp_us=self.samples[-1][0] if self.samples else None)
+                    timing_basis="sample_count_at_nominal_rate" if self.fifo_timing else "packet_timestamps",
+                    timestamp_us=self._source_end_us if self.samples else None)
 
     @staticmethod
     def _pulse_band(values, rate):
@@ -108,9 +168,13 @@ class PPGEstimator:
 
     def _calculate(self):
         result = self._empty("collecting", "Collecting at least 4 seconds of PPG")
+        if self._last_dc is not None and self._last_dc < self.min_ir_dc:
+            return self._empty("waiting", "Optical signal too low; check finger placement")
         if len(self.samples) < self.MINIMUM_S * self.rate * 0.85:
             return result
-        points = np.asarray(self.samples, dtype=np.float64)
+        # A shorter recent slice excludes old settling motion; the full bounded
+        # history and original source timestamps remain available.
+        points = np.asarray(self.samples, dtype=np.float64)[-int(self.ANALYSIS_S * self.rate):]
         span_s = (points[-1, 0] - points[0, 0]) / 1_000_000
         if span_s < self.MINIMUM_S - 1.0 / self.rate:
             return result
@@ -121,63 +185,75 @@ class PPGEstimator:
         dc_red, dc_ir = points[:, 1:].mean(axis=0)
         if dc_ir <= 0 or np.any(points[:, 2] <= 0):
             return self._empty("invalid", "No usable infrared PPG signal")
+        block_length = max(1, round(self.rate))
+        block_count = len(points) // block_length
+        levels = points[-block_count * block_length:, 2].reshape(block_count, block_length).mean(axis=1)
+        if np.ptp(levels) / dc_ir > 0.04:
+            return self._empty("settling", "Optical level is settling; hold finger still with light pressure")
         red = self._pulse_band(points[:, 1], self.rate)
         infrared = self._pulse_band(points[:, 2], self.rate)
         rms_ir = float(np.sqrt(np.mean(infrared ** 2)))
         if not self.MIN_PERFUSION <= rms_ir / dc_ir <= 0.20:
             return self._empty("invalid", "Weak or excessive PPG pulsation; check finger contact")
 
-        # Autocorrelation estimates the period and rejects nonperiodic noise.
-        min_lag = max(1, int(self.rate * 60 / self.MAX_BPM))
-        max_lag = min(int(self.rate * 60 / self.MIN_BPM), len(infrared) // 2)
-        lags = np.arange(min_lag, max_lag + 1)
-        scores = []
-        for lag in lags:
-            a, b = infrared[:-lag], infrared[lag:]
-            norm = np.sqrt(np.dot(a, a) * np.dot(b, b))
-            scores.append(float(np.dot(a, b) / norm) if norm > 0 else 0.0)
-        scores = np.asarray(scores)
-        candidates = np.flatnonzero((scores[1:-1] > scores[:-2])
-                                   & (scores[1:-1] >= scores[2:])) + 1
-        if len(scores) > 1 and scores[0] > scores[1]:
-            candidates = np.r_[0, candidates]
-        if len(scores) > 1 and scores[-1] > scores[-2]:
-            candidates = np.r_[candidates, len(scores) - 1]
-        if not len(candidates) or scores[candidates].max() < 0.70:
-            return self._empty("invalid", "PPG is not sufficiently periodic")
-        best = float(scores[candidates].max())
-        candidate = candidates[scores[candidates] >= max(0.70, 0.95 * best)][0]
-        period_s = float(lags[candidate]) / self.rate
-
-        # HR uses actual timestamps of successive systolic peaks, not raw counts.
+        # Select plausible spectral fundamentals, then independently require a
+        # repeating waveform AND regular actual pulse-peak intervals. A single
+        # strong two-beat autocorrelation peak can reflect alternating amplitudes
+        # rather than the beat period; it must not veto all shorter pulse periods.
+        power = np.abs(np.fft.rfft(infrared)) ** 2
+        frequency = np.fft.rfftfreq(len(infrared), d=1.0 / self.rate)
+        candidates = np.flatnonzero((power[1:-1] > power[:-2])
+                                   & (power[1:-1] >= power[2:])) + 1
+        candidates = [index for index in candidates
+                      if self.MIN_BPM / 60 <= frequency[index] <= self.MAX_BPM / 60]
+        candidates.sort(key=lambda index: power[index], reverse=True)
+        band_power = float(power.sum())
         peaks = np.flatnonzero((infrared[1:-1] > infrared[:-2])
                               & (infrared[1:-1] >= infrared[2:])) + 1
         margin = max(1, round(0.25 * self.rate))
         peaks = peaks[(peaks >= margin) & (peaks < len(infrared) - margin)
                       & (infrared[peaks] > 0.20 * rms_ir)]
-        selected = []
-        distance = 0.65 * period_s * self.rate
-        for peak in sorted(peaks, key=lambda p: infrared[p], reverse=True):
-            if all(abs(int(peak) - other) >= distance for other in selected):
-                selected.append(int(peak))
-        selected.sort()
-        if len(selected) < 3:
-            return self._empty("collecting", "Waiting for at least 3 clear pulse peaks")
-        # Refine peak timing within a sample to avoid quantizing HR at 100 Hz.
-        positions = []
-        for peak in selected:
-            left, center, right = infrared[peak - 1:peak + 2]
-            curvature = left - 2.0 * center + right
-            shift = 0.0 if curvature == 0 else np.clip(0.5 * (left - right) / curvature, -0.5, 0.5)
-            positions.append(peak + float(shift))
-        peak_us = np.interp(positions, np.arange(len(points)), points[:, 0] - points[0, 0])
-        intervals = np.diff(peak_us) / 1_000_000
-        interval = float(np.median(intervals))
-        bpm = 60.0 / interval
-        if (not self.MIN_BPM <= bpm <= self.MAX_BPM
-                or np.std(intervals) / interval > 0.15
-                or abs(interval - period_s) / period_s > 0.15):
-            return self._empty("invalid", "Pulse intervals are irregular or ambiguous")
+        bpm = None
+        for candidate in candidates:
+            if band_power <= 0 or power[candidate] / band_power < 0.12:
+                continue
+            period_s = 1.0 / frequency[candidate]
+            lag = round(period_s * self.rate)
+            left, right = infrared[:-lag], infrared[lag:]
+            norm = np.sqrt(np.dot(left, left) * np.dot(right, right))
+            repeatability = float(np.dot(left, right) / norm) if norm > 0 else 0.0
+            if repeatability < 0.25:
+                continue
+            selected = []
+            distance = 0.65 * period_s * self.rate
+            for peak in sorted(peaks, key=lambda p: infrared[p], reverse=True):
+                if all(abs(int(peak) - other) >= distance for other in selected):
+                    selected.append(int(peak))
+            selected.sort()
+            if len(selected) < 3:
+                continue
+            # Three/four slow peaks need strong repeatability; lower correlation
+            # is accepted only with at least five independently regular pulses.
+            if len(selected) < 5 and repeatability < 0.70:
+                continue
+            positions = []
+            for peak in selected:
+                left, center, right = infrared[peak - 1:peak + 2]
+                curvature = left - 2.0 * center + right
+                shift = 0.0 if curvature == 0 else np.clip(
+                    0.5 * (left - right) / curvature, -0.5, 0.5)
+                positions.append(peak + float(shift))
+            peak_us = np.interp(positions, np.arange(len(points)), points[:, 0] - points[0, 0])
+            intervals = np.diff(peak_us) / 1_000_000
+            interval = float(np.median(intervals))
+            estimate = 60.0 / interval
+            if (self.MIN_BPM <= estimate <= self.MAX_BPM
+                    and np.std(intervals) / interval <= 0.15
+                    and abs(interval - period_s) / period_s <= 0.15):
+                bpm = estimate
+                break
+        if bpm is None:
+            return self._empty("invalid", "No consistent pulse period; keep finger steady and use light pressure")
         result.update(heart_rate_bpm=round(bpm, 1), status="partial",
                       message="HR estimated; SpO2 needs usable red and infrared signals")
 
@@ -197,6 +273,8 @@ class PPGEstimator:
             return result
         result.update(spo2_percent=round(float(spo2), 1), status="available",
                       message="PPG estimates; SpO2 coefficients require reference calibration")
+        if self.fifo_timing:
+            result["message"] = "PPG estimates from sample-count timing; SpO2 requires reference calibration"
         return result
 
     def snapshot(self):

@@ -64,7 +64,15 @@ class CameraPreview:
             return
         capture = None
         try:
-            import cv2
+            try:
+                import cv2
+            except ModuleNotFoundError as error:
+                if error.name != "cv2":
+                    raise
+                raise RuntimeError(
+                    "OpenCV is missing from this Python environment. On Jetson run "
+                    "bash setup_jetson_camera.sh, then restart using .venv/bin/python."
+                ) from error
             source = int(self.device) if str(self.device).isdigit() else self.device
             capture = cv2.VideoCapture(source, cv2.CAP_V4L2)
             if not capture.isOpened():

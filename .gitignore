@@ -4,3 +4,5 @@ Code/vitalmind_update_backup_*/
 Code/VitalMind_Current_Code.zip
 __pycache__/
 *.pyc
+
+Code/vitalmind_pc_receiver/speech_sessions/
