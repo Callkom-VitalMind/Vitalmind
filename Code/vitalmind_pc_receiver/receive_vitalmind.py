@@ -1,18 +1,8 @@
-"""Receive, validate and save VitalMind Bluetooth SPP sensor streams.
+"""Receive local SPP streams: Control D processed HR/SpO2, raw ECG/temperature/audio.
 
-The audio node sends binary stereo packed-int24 packets. The biosignal node
-sends newline-delimited JSON containing raw MAX32664/Pulse Express red and IR
-PPG counts, raw DS18B20 temperature words, and (when fitted) raw AD8232 ECG
-ADC counts. This receiver only parses, timestamps and stores raw data. It does
-not calculate HR, SpO2, or temperature in degrees Celsius.
-
-Output is lossless five-second NumPy windows plus the original received
-packets. Recording also creates audio_continuous.wav by joining received
-samples, without adding timestamp-derived silence. Its playback timeline does
-not reconstruct capture gaps; the original packet timestamps remain available.
-A later preprocessing/synchronization script can consume the raw arrays.
-Use --vitals-only or --audio-only to test either ESP independently.
-With neither option, record both synchronized streams together.
+The biosignal protocol is schema v2. Raw PPG packets are rejected and never stored.
+Device readings retain their BLE-receipt timestamps, source, validity and IDs in
+five-second NPZ windows. No host-side HR/SpO2 estimation is performed.
 """
 from __future__ import annotations
 
@@ -31,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import serial
+from processed_vitals import ProcessedVitals, validate_packet
 
 AUDIO_MAGIC = b"AUD2"
 AUDIO_HEADER = struct.Struct("<IBBBBBBHIQIHH")
@@ -90,24 +81,12 @@ class TerminalDebug:
         self,
         packet: dict,
         ecg_count: int,
-        ppg: np.ndarray,
-        ppg_rate_hz: int | None,
         temperature_raw: np.ndarray,
         temperature_valid: np.ndarray,
         temperature_labels: tuple[str, str] | None,
     ) -> None:
         if not self.enabled:
             return
-
-        ppg_text = "PPG_samples=0"
-        if len(ppg):
-            red_min, ir_min = ppg.min(axis=0)
-            red_max, ir_max = ppg.max(axis=0)
-            ppg_text = (
-                f"PPG_samples={len(ppg)} @ {ppg_rate_hz} Hz "
-                f"red_raw=[{int(red_min)}, {int(red_max)}] "
-                f"ir_raw=[{int(ir_min)}, {int(ir_max)}]"
-            )
 
         temperature_text = "DS18B20_samples=0"
         if len(temperature_raw):
@@ -127,12 +106,11 @@ class TerminalDebug:
             f"pkt={packet.get('packet_number')} "
             f"ts={packet.get('first_sample_timestamp_us')} us | "
             f"ECG_samples={ecg_count} lead_off="
-            f"{optional_number(packet.get('lead_off'))} | {ppg_text} | "
+            f"{optional_number(packet.get('lead_off'))} | "
             f"{temperature_text} | "
             f"HR={optional_number(packet.get('heart_rate_bpm'))} bpm | "
             f"SpO2={optional_number(packet.get('spo2_percent'))}% | "
-            "confidence="
-            f"{optional_number(packet.get('spo2_confidence_percent'))}%"
+            f"status={packet.get('oximeter_status')} source=control_d"
         )
 
     def record_audio(self, packet: dict, audio: np.ndarray) -> None:
@@ -197,8 +175,6 @@ class FiveSecondWindows:
                 "audio_timestamps": [],
                 "ecg": [],
                 "ecg_timestamps": [],
-                "ppg": [],
-                "ppg_timestamps": [],
                 "temperature": [],
                 "temperature_valid": [],
                 "temperature_timestamps": [],
@@ -209,11 +185,11 @@ class FiveSecondWindows:
         self.sample_rates = {
             "audio": 16000,
             "ecg": 500,
-            "ppg": 100,
             "temperature": 1,
         }
         self.temperature_labels = ("skin", "ambient")
         self.temperature_rom_hex: tuple[str | None, str | None] = (None, None)
+        self.closed_through = -1
         self.lock = threading.Lock()
 
     def add_regular_samples(
@@ -223,6 +199,8 @@ class FiveSecondWindows:
         rate_hz: int,
         values: np.ndarray,
     ) -> None:
+        if kind not in {"audio", "ecg"}:
+            raise ValueError("Only audio and ECG have regular sample arrays")
         if len(values) == 0:
             return
         if rate_hz <= 0:
@@ -246,21 +224,13 @@ class FiveSecondWindows:
             )
             self._flush_complete_locked()
 
-    def add_vital_reading(
-        self,
-        timestamp_us: int | None,
-        heart_rate,
-        spo2,
-        confidence,
-    ) -> None:
-        if timestamp_us is None:
-            return
-        timestamp_us = int(timestamp_us)
+    def add_vital_reading(self, reading: dict) -> None:
+        timestamp_us = reading["timestamp_us"]
         start = timestamp_us // WINDOW_US * WINDOW_US
         with self.lock:
-            self.windows[start]["vitals"].append(
-                (timestamp_us, heart_rate, spo2, confidence)
-            )
+            if start < self.closed_through:
+                raise ValueError("Late reading would overwrite a completed window")
+            self.windows[start]["vitals"].append(dict(reading))
 
     def add_temperature_sample(
         self,
@@ -306,13 +276,14 @@ class FiveSecondWindows:
         ]
         if not required_progress or any(value is None for value in required_progress):
             return
-        watermark = min(required_progress)
+        watermark = min(required_progress) - 3_000_000
         for start in sorted(list(self.windows)):
             if start + WINDOW_US <= watermark:
                 self._write_locked(start)
 
     def _write_locked(self, start: int) -> None:
         data = self.windows.pop(start)
+        self.closed_through = max(self.closed_through, start + WINDOW_US)
         audio = (
             np.concatenate(data["audio"], axis=0)
             if data["audio"]
@@ -322,11 +293,6 @@ class FiveSecondWindows:
             np.concatenate(data["ecg"])
             if data["ecg"]
             else np.empty(0, np.uint16)
-        )
-        ppg = (
-            np.concatenate(data["ppg"], axis=0)
-            if data["ppg"]
-            else np.empty((0, 2), np.uint32)
         )
         temperature = (
             np.concatenate(data["temperature"], axis=0)
@@ -348,11 +314,6 @@ class FiveSecondWindows:
             if data["ecg_timestamps"]
             else np.empty(0, np.int64)
         )
-        ppg_timestamps = (
-            np.concatenate(data["ppg_timestamps"])
-            if data["ppg_timestamps"]
-            else np.empty(0, np.int64)
-        )
         temperature_timestamps = (
             np.concatenate(data["temperature_timestamps"])
             if data["temperature_timestamps"]
@@ -370,10 +331,6 @@ class FiveSecondWindows:
             ecg_sample_rate_hz=np.int32(self.sample_rates["ecg"]),
             ecg_adc_counts=ecg,
             ecg_timestamp_unix_us=ecg_timestamps,
-            ppg_sample_rate_hz=np.int32(self.sample_rates["ppg"]),
-            ppg_red=ppg[:, 0],
-            ppg_ir=ppg[:, 1],
-            ppg_timestamp_unix_us=ppg_timestamps,
             ds18b20_sample_rate_hz=np.int32(self.sample_rates["temperature"]),
             ds18b20_sensor_labels=np.asarray(self.temperature_labels, dtype="U16"),
             ds18b20_rom_hex=np.asarray(
@@ -383,25 +340,20 @@ class FiveSecondWindows:
             ds18b20_raw_1_16_c=temperature,
             ds18b20_valid=temperature_valid,
             ds18b20_timestamp_unix_us=temperature_timestamps,
-            ppg_measurement_timestamp_us=np.array(
-                [row[0] for row in vital_rows], dtype=np.int64
-            ),
-            heart_rate_bpm=np.array(
-                [np.nan if row[1] is None else row[1] for row in vital_rows],
-                dtype=np.float32,
-            ),
-            spo2_percent=np.array(
-                [np.nan if row[2] is None else row[2] for row in vital_rows],
-                dtype=np.float32,
-            ),
-            spo2_confidence_percent=np.array(
-                [np.nan if row[3] is None else row[3] for row in vital_rows],
-                dtype=np.float32,
-            ),
+            schema_version=np.int32(2),
+            vitals_measurement_timestamp_us=np.array([r["timestamp_us"] for r in vital_rows], dtype=np.int64),
+            heart_rate_bpm=np.array([np.nan if r["heart_rate_bpm"] is None else r["heart_rate_bpm"] for r in vital_rows], dtype=np.float32),
+            spo2_percent=np.array([np.nan if r["spo2_percent"] is None else r["spo2_percent"] for r in vital_rows], dtype=np.float32),
+            spo2_confidence_percent=np.full(len(vital_rows), np.nan, dtype=np.float32),
+            oximeter_reading_id=np.array([r["reading_id"] for r in vital_rows], dtype=np.uint64),
+            oximeter_valid=np.array([r["valid"] for r in vital_rows], dtype=np.bool_),
+            oximeter_status=np.asarray([r["status"] for r in vital_rows], dtype="U16"),
+            vitals_source=np.asarray([r["source"] for r in vital_rows], dtype="U16"),
+            vitals_timing_basis=np.asarray([r["timing_basis"] for r in vital_rows], dtype="U24"),
         )
         print(
             f"Saved window {start}: audio={len(audio)}, ECG={len(ecg)}, "
-            f"PPG={len(ppg)}, DS18B20={len(temperature)}, vitals={len(vital_rows)}"
+            f"DS18B20={len(temperature)}, vitals={len(vital_rows)}"
         )
 
     def flush_all(self) -> None:
@@ -633,25 +585,6 @@ def audio_worker(
             )
 
 
-def parse_raw_ppg(packet: dict) -> tuple[np.ndarray, int | None, int | None]:
-    """Validate JSON PPG arrays and return (N, 2) uint32 red/IR samples."""
-    red = np.asarray(packet.get("ppg_red", []), dtype=np.uint32)
-    ir = np.asarray(packet.get("ppg_ir", []), dtype=np.uint32)
-    if len(red) != len(ir):
-        raise ValueError(f"red/IR sample count mismatch ({len(red)} != {len(ir)})")
-    if not len(red):
-        return np.empty((0, 2), dtype=np.uint32), None, None
-
-    rate_hz = int(packet["ppg_sample_rate_hz"])
-    first_us = int(
-        packet.get("ppg_first_sample_timestamp_us")
-        or packet["first_sample_timestamp_us"]
-    )
-    if rate_hz <= 0:
-        raise ValueError(f"invalid PPG sample rate {rate_hz}")
-    return np.column_stack((red, ir)), first_us, rate_hz
-
-
 def parse_raw_temperature(
     packet: dict,
 ) -> tuple[
@@ -733,6 +666,7 @@ def vitals_worker(
         (session / "vitals.jsonl").open("a", encoding="utf-8") if record else open(os.devnull, "a", encoding="utf-8") as log,
     ):
         synchronize_clock(port)
+        processed = ProcessedVitals()
         previous_packet: int | None = None
         partial_line = bytearray()
         discard_until_newline = False
@@ -763,10 +697,12 @@ def vitals_worker(
                 continue
 
             try:
+                validate_packet(packet)
                 packet_no = int(packet["packet_number"])
                 first_us = int(packet["first_sample_timestamp_us"])
                 ecg = np.asarray(packet.get("ecg_samples", []), dtype=np.uint16)
-                ppg, ppg_first_us, ppg_rate_hz = parse_raw_ppg(packet)
+                if len(ecg) and int(packet["ecg_sample_rate_hz"]) <= 0:
+                    raise ValueError("Invalid ECG sample rate")
                 (
                     temperature_raw,
                     temperature_valid,
@@ -779,33 +715,23 @@ def vitals_worker(
                 print(f"Dropped malformed vitals packet: {error}")
                 continue
 
+            if previous_packet is not None and packet_no <= previous_packet and packet_no != 0:
+                continue
+            if packet_no == 0 and previous_packet == 0:
+                continue
             if previous_packet is not None and packet_no != previous_packet + 1:
-                print(
-                    f"Vitals packet gap: expected {previous_packet + 1}, "
-                    f"received {packet_no}"
-                )
+                print(f"Vitals packet gap/restart: expected {previous_packet + 1}, received {packet_no}")
             previous_packet = packet_no
-            log.write(json.dumps(packet, separators=(",", ":")) + "\n")
+            reading = processed.update(packet)
+            log.write(json.dumps(packet, separators=(",", ":"), allow_nan=False) + "\n")
             log.flush()
-
-            # Preserve any future valid algorithm values, but raw-only packets
-            # have all three fields null and do not create fake vital rows.
-            hr = packet.get("heart_rate_bpm")
-            spo2 = packet.get("spo2_percent")
-            confidence = packet.get("spo2_confidence_percent")
-            if hr is not None or spo2 is not None or confidence is not None:
-                windows.add_vital_reading(
-                    packet.get("ppg_measurement_timestamp_us"), hr, spo2, confidence
-                )
+            if reading is not None:
+                windows.add_vital_reading(reading)
 
             added_regular_samples = False
             if len(ecg):
                 ecg_rate_hz = int(packet["ecg_sample_rate_hz"])
                 windows.add_regular_samples("ecg", first_us, ecg_rate_hz, ecg)
-                added_regular_samples = True
-            if len(ppg):
-                assert ppg_first_us is not None and ppg_rate_hz is not None
-                windows.add_regular_samples("ppg", ppg_first_us, ppg_rate_hz, ppg)
                 added_regular_samples = True
             if len(temperature_raw):
                 assert (
@@ -827,12 +753,10 @@ def vitals_worker(
                 windows.advance_vitals(first_us)
 
             if live is not None:
-                live.vitals(packet, ecg, ppg, temperature_raw, temperature_valid, temperature_labels)
+                live.vitals(packet, ecg, temperature_raw, temperature_valid, temperature_labels)
             debug.record_vitals(
                 packet,
                 len(ecg),
-                ppg,
-                ppg_rate_hz,
                 temperature_raw[0] if len(temperature_raw) else np.empty(0, np.int16),
                 temperature_valid[0] if len(temperature_valid) else np.empty(0, np.bool_),
                 temperature_labels,
@@ -875,7 +799,7 @@ def main() -> None:
     parser.add_argument(
         "--debug",
         action="store_true",
-        help="print live raw PPG, ECG and audio diagnostics without changing files",
+        help="print Control D readings, ECG and audio diagnostics without changing files",
     )
     parser.add_argument(
         "--debug-audio-interval",

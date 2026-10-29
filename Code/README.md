@@ -1,6 +1,6 @@
 # VitalMind Phase-1 ESP32 acquisition sketches
 
-These sketches acquire the two INMP441 streams without averaging and acquire raw AD8232 ADC samples when that board is added. The Pulse Express MAX32664D supplies PPG-derived heart rate and SpO2. Preprocessing, multimodal fusion, storage, and ML inference stay on the laptop in Phase 1 (and move to the Jetson in Phase 2). The Logitech Brio 100 connects directly to the laptop; it has no ESP32 wiring or firmware.
+The biosignal node receives device-reported pulse rate and SpO2 from Control D over BLE, then sends schema-v2 JSON to the Jetson over Bluetooth Classic SPP. It retains the two DS18B20 channels and optional raw AD8232 ECG. The audio node and USB camera are unchanged. No raw PPG is acquired, estimated or recorded. See [CONTROL_D_MIGRATION.md](CONTROL_D_MIGRATION.md) for firmware setup, packet schema and verification.
 
 ## Important board requirement
 
@@ -20,22 +20,29 @@ The sketches use `BluetoothSerial`, i.e. Bluetooth Classic SPP. Use an original 
 
 Keep these wires short. `L/R` must not be left floating. Upload `VitalMind_Audio_Node.ino`; pair the laptop with **VitalMind-Audio**. The audio payload is interleaved `[left_24bit_LE, right_24bit_LE]` at 16,000 frames/s/channel. Each fragment contains 128 stereo frames (8 ms), and no audio samples are averaged.
 
-## ESP32 #2: biosignal node — ProtoCentral Pulse Express
+## ESP32 #2: biosignal node — Control D BLE
 
-This is the finger-shaped **ProtoCentral Pulse Express** board in your photo. It contains both the MAX32664D biometric hub and its MAX30102 optical sensor on one PCB. It replaces the small separate MAX30102 board entirely: do **not** connect any extra MAX30101/MAX30102 sensor.
+Use the Bluetooth-enabled Control D unit compatible with the supplied Mike/SpO2 UUIDs.
+It is battery-powered and connects wirelessly; remove the Pulse Express board and its
+SDA/SCL/RST/MFIO wiring. No Control D vendor library is needed. The sketch uses the
+Arduino-ESP32 BLE and BluetoothSerial libraries plus the included BCI decoder.
 
-| ESP32 GPIO | Pulse Express connection | Purpose |
-|---|---|---|
-| 3V3 | Qwiic VCC | board power |
-| GND | Qwiic GND or `GND` header | common ground |
-| GPIO 21 | Qwiic SDA or `SDA` header | I2C data |
-| GPIO 22 | Qwiic SCL or `SCL` header | I2C clock |
-| GPIO 18 | `RST` | resets the MAX32664D hub |
-| GPIO 19 | `MFIO` | data-ready / hub-mode pin |
+Build/upload from the project root with `pio run -e biosignal_control_d -t upload`.
+The root `platformio.ini` pins Arduino-ESP32 2.0.17 and OneWire 2.3.8, and selects a
+3 MB application partition for the combined BLE/SPP firmware. Arduino IDE users:
+install Espressif ESP32 boards 2.0.17, select ESP32 Dev Module / Huge APP (3MB No OTA),
+install OneWire 2.3.8, and keep both `.h` files beside the `.ino`.
 
-Use the Qwiic connector for the 3V3/GND/SDA/SCL lines; the labelled header in the photo provides `GND`, `RST`, `MFIO`, `SDA`, and `SCL`. Install **ProtoCentral Pulse Express SpO2 Heartrate and BPT sensor** through Arduino IDE's Library Manager. Upload `VitalMind_Biosignal_Node.ino`, pair the laptop with **VitalMind-Vitals**, and place a finger on the board's optical window.
+Set `CONTROL_D_BLE_ADDRESS` in `ControlDConfig.h` to your unit's address when known.
+The empty default scans by UUID/name and logs the selected device. Verify that address.
+Turn on the oximeter and close its phone app so the ESP32 can connect. Pair the Jetson
+with **VitalMind-Vitals**, not with the oximeter. The oximeter reconnects automatically.
+New readings are published at up to 1 Hz plus immediate validity/status changes; a
+three-second timeout clears stale values. No data for ten seconds triggers a BLE reconnect.
 
-The sketch calls `startEstimation()` and sends the Pulse Express board's PPG-derived heart rate and SpO2 in newline-delimited JSON. When the AD8232 arrives, set `AD8232_PRESENT` to `true`; each JSON packet will then also contain 50 raw ECG ADC samples at 500 SPS. No ECG filtering or feature extraction runs on the ESP32.
+Temperature wiring remains skin GPIO25 and ambient GPIO26, each using the existing
+1-Wire pull-up and 3.3 V/GND arrangement. `AD8232_PRESENT=false` remains the default.
+When fitted, enable it for 50-sample raw ECG chunks at 500 SPS.
 
 ### Future AD8232 connections
 
@@ -54,7 +61,7 @@ The Python receiver performs a PING/PONG exchange with each node and sends the m
 | Packet | Magic bytes | Meaning |
 |---|---|---|
 | audio | `41 55 44 32` (`AUD2`) | typed binary header, packet number, first-frame timestamp, then 128 stereo raw 24-bit frames and CRC16 |
-| vitals | newline-delimited JSON | sensor type, packet number, first-sample timestamp, ECG sample array, heart rate, SpO2 and PPG measurement timestamp |
+| vitals | newline-delimited JSON | sensor type, packet number, first-sample timestamp, ECG sample array, device pulse rate/SpO2, validity, source, reading ID and BLE-receipt timestamp |
 
 Bluetooth is a byte stream. The supplied Python receiver buffers audio bytes, finds the `AUD2` magic, reads the declared payload length, and verifies CRC. It reads vitals up to the JSON newline terminator. It never assumes one Bluetooth `read()` equals one packet.
 
@@ -96,7 +103,7 @@ Each session directory contains:
 
 - `audio_packets.bin`: original validated `AUD2` binary fragments.
 - `audio_index.csv`: packet numbers, timestamps and binary-file offsets.
-- `vitals.jsonl`: original newline-delimited JSON vitals packets.
+- `vitals.jsonl`: validated schema-v2 vitals packets, with no raw PPG fields.
 - `windows/window_<unix_us>.npz`: parsed lossless arrays grouped into exact five-second intervals.
 
 A later preprocessing script can load a window like this:
@@ -111,6 +118,9 @@ ecg_adc = window["ecg_adc_counts"]
 ecg_times = window["ecg_timestamp_unix_us"]
 heart_rate = window["heart_rate_bpm"]
 spo2 = window["spo2_percent"]
+vital_times = window["vitals_measurement_timestamp_us"]
+valid = window["oximeter_valid"]  # invalid rows have NaN HR/SpO2
+source = window["vitals_source"]
 ```
 
 Packed signed 24-bit audio is losslessly sign-extended to NumPy `int32`. No audio sample is averaged, filtered or discarded by the parser.

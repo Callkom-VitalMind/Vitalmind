@@ -1,3 +1,7 @@
+# VitalMind · Control D update
+
+Implementation and setup: [Code/CONTROL_D_MIGRATION.md](Code/CONTROL_D_MIGRATION.md).
+
 # Project Title
 
 ### Team Details

@@ -12,7 +12,8 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 from audio_preview import AudioPreview, make_wav
 from camera_preview import CameraPreview
-from vitals_processing import PPGEstimator, temperature_celsius
+from vitals_processing import temperature_celsius
+from processed_vitals import ProcessedVitals
 
 
 class LiveState:
@@ -24,9 +25,9 @@ class LiveState:
             resets=0, out_of_order=0, previous=None, last=None, started=None,
             frames=0, last_timestamp_us=None, rate_history=deque(), target_rate_hz=None)
             for name, enabled in (("audio", audio), ("vitals", vitals))}
-        self.traces = {name: deque(maxlen=1200) for name in ("left", "right", "red", "ir", "ecg")}
+        self.traces = {name: deque(maxlen=1200) for name in ("left", "right", "ecg")}
         self.temperatures, self.lead_off = {}, None
-        self.ppg_estimator = PPGEstimator(fifo_timing=True)
+        self.oximeter = ProcessedVitals()
         self.audio_preview = AudioPreview(5)
         self.audio_levels = None
 
@@ -68,28 +69,20 @@ class LiveState:
                 for channel, name in enumerate(("left", "right")):
                     self.traces[name].append([stamp, int(samples[i][channel])])
 
-    def vitals(self, packet, ecg, ppg, temperature, valid, labels):
+    def vitals(self, packet, ecg, temperature, valid, labels):
         with self.lock:
-            use_ppg = self.ppg_estimator.observe_packet(packet["packet_number"])
+            reading = self.oximeter.update(packet)
             stamp = packet["first_sample_timestamp_us"]
-            rate = packet.get("ppg_sample_rate_hz", 100)
-            if len(ppg):
-                stamp = (packet.get("ppg_first_sample_timestamp_us") or stamp) + int((len(ppg)-1)*1_000_000/rate)
             if len(temperature):
                 stamp = max(stamp, packet["ds18b20_sample_timestamp_us"])
-            self._packet("vitals", int(packet["packet_number"]), stamp, len(ppg), rate)
-            self.lead_off = packet.get("lead_off")
-            if len(ppg) and use_ppg:
-                self.ppg_estimator.add(packet.get("ppg_first_sample_timestamp_us") or
-                    packet["first_sample_timestamp_us"], rate, ppg)
-            for samples, names, first, sample_rate in (
-                (ecg, ("ecg",), packet["first_sample_timestamp_us"], packet.get("ecg_sample_rate_hz", 500)),
-                (ppg, ("red", "ir"), packet.get("ppg_first_sample_timestamp_us") or packet["first_sample_timestamp_us"], rate),
-            ):
-                for i, sample in enumerate(samples):
-                    timestamp = (first + i * 1_000_000 / sample_rate) / 1_000_000
-                    for channel, name in enumerate(names):
-                        self.traces[name].append([timestamp, int(sample if len(names)==1 else sample[channel])])
+            new_reading = reading is not None
+            self._packet("vitals", int(packet["packet_number"]), stamp, int(new_reading))
+            if len(ecg):
+                self.lead_off = packet.get("lead_off")
+                rate = packet["ecg_sample_rate_hz"]
+                for i, sample in enumerate(ecg):
+                    timestamp = (packet["first_sample_timestamp_us"] + i * 1_000_000 / rate) / 1_000_000
+                    self.traces["ecg"].append([timestamp, int(sample)])
             if len(temperature):
                 for i, label in enumerate(labels):
                     self.temperatures[label] = dict(value=temperature_celsius(temperature[0][i], label, valid[0][i]),
@@ -118,7 +111,7 @@ class LiveState:
                               for name,v in self.temperatures.items()}, lead_off=self.lead_off,
                 audio_clip=dict(available=bool(chunks) and nodes["audio"]["age_s"]<3,
                                 duration_s=round(duration,2), sample_rate_hz=rate),
-                audio_levels=self.audio_levels, ppg_vitals=self.ppg_estimator.snapshot())
+                audio_levels=self.audio_levels, oximeter_vitals=self.oximeter.snapshot())
 
     def wav(self, channel, normalize):
         with self.lock:
@@ -146,11 +139,12 @@ def demo_worker(state, stop):
         t = np.arange(frames)/rate + number*0.1
         audio = np.column_stack((np.sin(2*np.pi*440*t), np.sin(2*np.pi*550*t))) * 300000
         state.audio(number, first, rate, audio.astype(np.int32))
-        ppg = [[int(1200+80*math.sin((number*0.1+i/100)*7)), int(900+60*math.sin((number*0.1+i/100)*7))] for i in range(10)]
-        packet = dict(packet_number=number, first_sample_timestamp_us=first,
-            ppg_first_sample_timestamp_us=first, ppg_sample_rate_hz=100,
-            ds18b20_sample_timestamp_us=first, lead_off=None)
-        state.vitals(packet, [], ppg, [[536, 400]], [[True, True]], ("skin","ambient"))
+        packet = dict(schema_version=2, sensor_type="vitals", packet_number=number,
+            first_sample_timestamp_us=first, timestamp_clock="unix_us", vitals_source="control_d",
+            oximeter_connected=True, oximeter_status="valid", oximeter_reading_id=number+1,
+            heart_rate_bpm=72, spo2_percent=98, spo2_confidence_percent=None,
+            vitals_measurement_timestamp_us=first, ds18b20_sample_timestamp_us=first, lead_off=None)
+        state.vitals(packet, [], [[536, 400]], [[True, True]], ("skin","ambient"))
         number += 1
         stop.wait(0.1)
 
@@ -207,7 +201,7 @@ def main():
     parser.add_argument("--camera-fps",type=float,default=10)
     parser.add_argument("--host",default="127.0.0.1")
     parser.add_argument("--port",type=int,default=8000)
-    parser.add_argument("--record",action="store_true",help="Save raw sensor packets/windows; default is memory-only preview")
+    parser.add_argument("--record",action="store_true",help="Save sensor packets and processed vitals/windows; default is memory-only preview")
     parser.add_argument("--output",default="captures")
     parser.add_argument("--debug",action="store_true")
     args=parser.parse_args()

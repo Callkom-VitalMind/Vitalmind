@@ -1,30 +1,28 @@
 # VitalMind Jetson mid-evaluation bundle
 
-This package receives the existing VitalMind ESP32 streams on Jetson, performs lightweight audio preparation, and serves a local browser dashboard. It includes estimated HR and SpO2 from raw red/IR PPG, raw ECG plots (when present), calibrated temperatures in Celsius, microphone waveforms, playback of the latest up to five seconds, a USB camera preview, actual acquisition rates, timestamps, sequence gaps, and stale/error indicators. These dashboard PPG estimates use signal processing, not a trained model, and SpO2 requires reference calibration. Dashboard mode includes no transcription or video recording.
+This package receives device-reported Control D HR/SpO2 over the biosignal ESP32's
+SPP connection. It displays and records these processed readings directly; no raw
+red/IR PPG estimator, buffers or storage remain. It retains calibrated DS18B20
+temperatures, optional raw ECG, microphone audio/playback and USB camera preview.
+Use the schema-v2 Control D firmware and updated host files together. See
+[../CONTROL_D_MIGRATION.md](../CONTROL_D_MIGRATION.md) for build and connection steps.
 
 The host code expects the existing VitalMind PING/PONG synchronization protocol, AUD2 binary stereo int24 audio packets, and newline-delimited vitals JSON. The updated audio sketch resets clock synchronization on Bluetooth connection changes; re-upload it to use the reconnect fix. Its pins and binary protocol are unchanged. A USB serial monitor showing readings alone does not prove that Bluetooth packets match this protocol.
 
 ## 1. Copy and extract
 
-On your Fedora laptop (a new terminal, not inside Jetson SSH):
+Copy the updated `esw-m26-40_callkom.zip` to Jetson and extract it into a new folder.
+Stop old dashboards/receivers before starting the new version. From the extracted root:
 
 ```bash
-scp ~/Downloads/VitalMind_Jetson_MidEval.zip sarcs@10.99.3.206:/home/sarcs/callkom/
-```
-
-On Jetson, first stop any old receiver/dashboard and `webcam_preview.py` with Ctrl+C in their terminals. Stop the Fedora Bluetooth receiver too so it releases the ESP32. Keep the ESP32s powered.
-
-```bash
-sudo apt update
-sudo apt install -y unzip
-cd ~/callkom
-unzip -o VitalMind_Jetson_MidEval.zip
-cd VitalMind_Jetson_MidEval
+cd Code/vitalmind_pc_receiver
 bash setup_jetson.sh
 source .venv/bin/activate
 ```
 
-This creates a separate folder inside `callkom`, preserving your other project files. The setup uses Ubuntu's system Python/OpenCV with a virtual environment and small Python dependencies. It targets your Jetson Ubuntu 22.04 setup. Internet is needed for package installation; the dashboard then runs locally without internet. Do not copy a Fedora virtual environment to Jetson.
+Keep all Python modules together, including `processed_vitals.py`. Internet is needed
+for dependency installation; acquisition and the dashboard then run locally. Flash
+the new biosignal firmware too; old raw-PPG packets are deliberately rejected.
 
 ## 2. Pair the vitals ESP32
 
@@ -95,7 +93,7 @@ Replace `/dev/video0` in every command if your camera uses another capture node.
 ## 4. Run vitals and camera first
 
 ```bash
-cd ~/callkom/Code/vitalmind_pc_receiver
+cd ~/callkom/esw-m26-40_callkom/Code/vitalmind_pc_receiver
 source .venv/bin/activate
 python dashboard_server.py --vitals-port /dev/rfcomm0 --camera /dev/video0 --debug
 ```
@@ -164,7 +162,7 @@ Jetson decodes signed int24 audio, keeps a bounded five-second buffer, joins rec
 
 The camera captures at a requested 640x480 and 10 FPS by default. The browser requests the newest frame at up to 5 FPS. Actual FPS and camera read failures appear on the dashboard; requested settings depend on camera support. There is no accumulating video buffer or saved video. Camera timestamps are taken after frame reads on Jetson, so frame-accurate audio/video synchronization is not measured.
 
-The dashboard distinguishes configured sample rates from received rates over a recent window. Sequence gaps indicate missing packet numbers, not every possible corruption/drop. Host-minus-sample age is a timing estimate, not a calibrated one-way network latency measurement. The dashboard estimates HR from pulse intervals and SpO2 from the ratio of red/IR AC-to-DC components. It needs at least four seconds of usable PPG; weak, interrupted, irregular, or stale signals display dashes. Missing ECG reflects firmware data. Temperature offsets are +0.25 °C for skin and +0.50 °C for ambient, applied after raw / 16 conversion.
+The dashboard distinguishes configured sample rates from received rates over a recent window. Sequence gaps indicate missing packet numbers, not every possible corruption/drop. Host-minus-sample age is a timing estimate, not a calibrated one-way network latency measurement. The dashboard uses Control D HR/SpO2 without recalculation. Invalid, disconnected or three-second-old readings display dashes. Temperature or ECG packets do not refresh oximeter age. Oximeter timestamps mark ESP32 BLE receipt, not the unknown internal optical measurement/averaging time. Missing ECG reflects firmware data. Temperature offsets are +0.25 °C for skin and +0.50 °C for ambient, applied after raw / 16 conversion.
 
 ## 7. Optional recording (uses disk)
 
@@ -174,7 +172,7 @@ Default preview mode saves no sensor recordings. To deliberately record, stop th
 python dashboard_server.py --vitals-port /dev/rfcomm0 --audio-port /dev/rfcomm1 --camera /dev/video0 --record --debug
 ```
 
-Files are saved under `captures/session_*/` (raw audio packets/index, vitals JSON, five-second NPZ windows and metadata, plus consecutive stereo PCM16 `audio_continuous.wav`). Camera video is still not saved. Raw stereo int24 at 16 kHz is about 5.8 MB/minute before indexes and additional window storage. Watch available space and stop with Ctrl+C:
+Files are saved under `captures/session_*/` (raw audio packets/index, schema-v2 vitals JSON, five-second NPZ windows with processed HR/SpO2 and metadata, plus consecutive stereo PCM16 `audio_continuous.wav`). Camera video is still not saved. Raw stereo int24 at 16 kHz is about 5.8 MB/minute before indexes and additional window storage. Watch available space and stop with Ctrl+C:
 
 ```bash
 df -h .

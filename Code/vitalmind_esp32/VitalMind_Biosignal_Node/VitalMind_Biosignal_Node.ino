@@ -1,30 +1,29 @@
-/*
- * VitalMind all-sensors test, based on the supplied ZIP.
- * Pulse Express RAW red/IR PPG + skin/ambient DS18B20 + optional AD8232.
- * Keeps the original JSON and PING/PONG/OFFSET protocol.
- * USB Serial diagnostics at 115200 work without a Bluetooth connection.
- * Raw mode does not calculate HR/SpO2; those JSON fields remain null.
+/* VitalMind biosignal node, schema v2.
+ * Control D BLE processed pulse/SpO2 -> Bluetooth Classic SPP -> Jetson.
+ * Two existing DS18B20 channels and optional AD8232 are retained.
+ * No Pulse Express library, raw PPG, Wi-Fi, vendor app or cloud connection.
+ * Supports Arduino-ESP32 2.x and 3.x BLE APIs; platformio.ini pins 2.0.17.
  */
 #include <Arduino.h>
-#include <Wire.h>
+#include <esp_arduino_version.h>
 #include <BluetoothSerial.h>
 #include <esp_gap_bt_api.h>
-#include <Preferences.h>
 #include <OneWire.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
-#include "protocentral_pulse_express.h"
+#include <BLEDevice.h>
+#include "ControlDBci.h"
+#include "ControlDConfig.h"
+
+// Forward declarations also support Arduino's generated function prototypes.
+struct EcgChunk;
+struct OximeterSnapshot;
 
 #if !defined(CONFIG_BT_SPP_ENABLED)
 #error "This sketch requires an original ESP32 with Bluetooth Classic SPP."
 #endif
-
-constexpr int PIN_I2C_SDA = 21;
-constexpr int PIN_I2C_SCL = 22;
-constexpr int PIN_PULSE_EXPRESS_RESET = 18;
-constexpr int PIN_PULSE_EXPRESS_MFIO = 19;
 
 constexpr int PIN_DS18B20_SKIN_DATA = 25;
 constexpr int PIN_DS18B20_AMBIENT_DATA = 26;
@@ -42,15 +41,7 @@ constexpr bool AD8232_PRESENT = false;
 constexpr uint32_t ECG_SAMPLE_RATE_HZ = 500;
 constexpr size_t ECG_SAMPLES_PER_PACKET = 50;
 
-constexpr uint32_t PPG_SAMPLE_RATE_HZ = 100;
-constexpr size_t PPG_SAMPLES_PER_PACKET = 32;
-
 BluetoothSerial SerialBT;
-PulseExpress pulseExpress(
-  PIN_PULSE_EXPRESS_RESET,
-  PIN_PULSE_EXPRESS_MFIO,
-  Wire
-);
 
 OneWire ds18b20SkinBus(PIN_DS18B20_SKIN_DATA);
 OneWire ds18b20AmbientBus(PIN_DS18B20_AMBIENT_DATA);
@@ -70,16 +61,7 @@ int64_t epochOffsetUs = 0;
 bool clockSynced = false;
 char commandBuffer[48];
 size_t commandLength = 0;
-bool pulseExpressReady = false;
 uint32_t debugStartMs = 0;
-uint32_t debugPpgSamples = 0;
-uint32_t debugEcgSamples = 0;
-uint32_t debugRed = 0;
-uint32_t debugIr = 0;
-uint16_t debugEcg = 0;
-uint8_t debugLeadOff = 0;
-bool haveDebugPpg = false;
-uint32_t lastDebugPpgMs = 0;
 
 struct EcgChunk {
   uint64_t firstMonotonicUs;
@@ -115,43 +97,6 @@ void updateConnectionState() {
     : "Bluetooth client disconnected");
     previous = connected;
   }
-}
-
-void printVitalsDebug() {
-  const uint32_t now = millis();
-  const uint32_t elapsed = now - debugStartMs;
-  if (elapsed < 1000) return;
-  Serial.printf("[VITALS] PPG=%.0f samples/s | hub=%s | ",
-                debugPpgSamples * 1000.0 / elapsed,
-                pulseExpressReady ? "raw mode" : "unavailable");
-  if (haveDebugPpg && now - lastDebugPpgMs < 2000) {
-    Serial.printf("red=%lu IR=%lu | ", static_cast<unsigned long>(debugRed),
-                  static_cast<unsigned long>(debugIr));
-  } else {
-    Serial.print("red/IR=no recent sample | ");
-  }
-  for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-    Serial.print(ds18b20Labels[i]);
-    if (temperatureSensors[i].present && temperatureSensors[i].valid) {
-      Serial.printf("=%.2f C | ", temperatureSensors[i].raw1Over16C / 16.0);
-    } else {
-      Serial.print("=unavailable | ");
-    }
-  }
-  if (AD8232_PRESENT) {
-    Serial.printf("ECG=%.0f samples/s ADC=%u lead_off=%u dropped=%lu | ",
-                  debugEcgSamples * 1000.0 / elapsed,
-                  static_cast<unsigned>(debugEcg), static_cast<unsigned>(debugLeadOff),
-                  static_cast<unsigned long>(droppedEcgChunks));
-  } else {
-    Serial.print("ECG=disabled | ");
-  }
-  Serial.printf("BT=%s sync=%s | HR/SpO2=not calculated in raw mode\n",
-                SerialBT.hasClient() ? "connected" : "disconnected",
-                clockSynced ? "yes" : "waiting");
-  debugStartMs = now;
-  debugPpgSamples = 0;
-  debugEcgSamples = 0;
 }
 
 uint64_t synchronizedTimestamp(uint64_t monotonicUs) {
@@ -420,24 +365,6 @@ void ecgSamplerTask(void *) {
   }
 }
 
-void appendUnsignedArray(
-  String &json,
-  const PulseExpressRawSample *samples,
-  size_t count,
-  bool red
-) {
-  for (size_t i = 0; i < count; ++i) {
-    if (i != 0) {
-      json += ',';
-    }
-
-    const uint32_t value =
-    red ? samples[i].red : samples[i].ir;
-
-    json += String(static_cast<unsigned long>(value));
-  }
-}
-
 void appendUint64(String &json, uint64_t value) {
   char buffer[32];
 
@@ -451,115 +378,185 @@ void appendUint64(String &json, uint64_t value) {
   json += buffer;
 }
 
-void sendVitalsJson(
-  const EcgChunk *ecg,
-  const PulseExpressRawSample *ppgSamples,
-  size_t ppgCount,
-  uint64_t ppgFirstMonotonicUs,
-  bool includeTemperature
-) {
-  if (!SerialBT.hasClient() || !clockSynced) {
-    return;
+
+struct OximeterSnapshot {
+  bool connected = false;
+  ControlDReading reading{};
+  uint64_t receivedUs = 0;
+  uint64_t frameNumber = 0;
+};
+
+portMUX_TYPE oximeterMux = portMUX_INITIALIZER_UNLOCKED;
+OximeterSnapshot oximeter;
+ControlDBci bci;
+
+OximeterSnapshot copyOximeter() {
+  portENTER_CRITICAL(&oximeterMux);
+  OximeterSnapshot result = oximeter;
+  portEXIT_CRITICAL(&oximeterMux);
+  return result;
+}
+
+void clearOximeter(bool connected) {
+  portENTER_CRITICAL(&oximeterMux);
+  oximeter.connected = connected;
+  oximeter.receivedUs = 0;
+  oximeter.reading = ControlDReading{};
+  bci.reset();
+  portEXIT_CRITICAL(&oximeterMux);
+}
+
+const char *oximeterStatus(const OximeterSnapshot &sample, uint64_t nowUs) {
+  if (!sample.connected) return "disconnected";
+  if (!sample.receivedUs) return "waiting";
+  if (nowUs - sample.receivedUs >= CONTROL_D_STALE_US) return "stale";
+  return sample.reading.valid ? "valid" : "invalid";
+}
+
+void notifyControlD(BLERemoteCharacteristic *, uint8_t *data, size_t length, bool) {
+  // Never do SPP writes, JSON construction or blocking operations here.
+  const uint64_t receivedUs = esp_timer_get_time();
+  portENTER_CRITICAL(&oximeterMux);
+  for (size_t i = 0; i < length; ++i) {
+    ControlDReading reading;
+    if (bci.feed(data[i], reading)) {
+      oximeter.reading = reading;
+      oximeter.receivedUs = receivedUs;
+      ++oximeter.frameNumber;
+    }
   }
+  portEXIT_CRITICAL(&oximeterMux);
+}
 
-  const bool hasPpg =
-  ppgSamples != nullptr && ppgCount > 0;
-
-  const bool hasTemperature =
-  includeTemperature && hasDs18b20Sensor();
-
-  if (
-    ecg == nullptr &&
-    !hasPpg &&
-    !hasTemperature
-  ) {
-    return;
+class ControlDClientCallbacks : public BLEClientCallbacks {
+  void onConnect(BLEClient *) override {}
+  void onDisconnect(BLEClient *) override {
+    clearOximeter(false);
   }
+};
 
-  const uint64_t firstMonotonicUs =
-  ecg != nullptr
-  ? ecg->firstMonotonicUs
-  : (hasPpg
-  ? ppgFirstMonotonicUs
-  : latestTemperatureMonotonicUs);
-
-  const uint64_t firstTimestamp =
-  synchronizedTimestamp(firstMonotonicUs);
-
-  String json;
-  json.reserve(1800);
-
-  json += "{\"sensor_type\":\"vitals\",\"packet_number\":";
-  json += String(packetNumber++);
-
-  json += ",\"first_sample_timestamp_us\":";
-  appendUint64(json, firstTimestamp);
-
-  json +=
-  ",\"timestamp_clock\":\"unix_us\","
-  "\"timestamp_source\":\"";
-
-  if (ecg != nullptr) {
-    json += "ecg";
-  } else if (hasPpg) {
-    json += "ppg_estimated_from_fifo_read";
-  } else {
-    json += "ds18b20_conversion_complete";
+bool isControlD(BLEAdvertisedDevice &device) {
+  if (CONTROL_D_BLE_ADDRESS[0]) {
+    return device.getAddress().equals(BLEAddress(CONTROL_D_BLE_ADDRESS));
   }
+  const std::string name(device.getName().c_str());
+  return (device.haveServiceUUID() && device.isAdvertisingService(BLEUUID(CONTROL_D_SERVICE_UUID)))
+      || name.find("Mike") != std::string::npos || name.find("SpO2") != std::string::npos;
+}
 
-  json += "\",\"ecg_sample_rate_hz\":";
-  json += String(ECG_SAMPLE_RATE_HZ);
-
-  json += ",\"ecg_samples\":[";
-  if (ecg != nullptr) {
-    for (size_t i = 0; i < ECG_SAMPLES_PER_PACKET; ++i) {
-      if (i != 0) {
-        json += ',';
+void controlDWorker(void *) {
+  BLEClient *client = BLEDevice::createClient();  // Reuse one client across retries.
+  static ControlDClientCallbacks callbacks;
+  client->setClientCallbacks(&callbacks);
+  BLEScan *scanner = BLEDevice::getScan();
+  scanner->setActiveScan(true);
+  scanner->setInterval(160);
+  scanner->setWindow(80);
+  uint64_t connectedAtUs = 0;
+  for (;;) {
+    if (client->isConnected()) {
+      OximeterSnapshot current = copyOximeter();
+      const uint64_t latest = current.receivedUs ? current.receivedUs : connectedAtUs;
+      if (esp_timer_get_time() - latest >= CONTROL_D_RECONNECT_US) {
+        Serial.println("[Control D] No BCI frames for 10s; reconnecting");
+        client->disconnect();
       }
+      vTaskDelay(pdMS_TO_TICKS(250));
+      continue;
+    }
+    clearOximeter(false);
+    scanner->clearResults();
+    // Scans/connections can block; they run here, never in the sensor/SPP loop.
+    // Core 3.x returns a scanner-owned pointer; core 2.x returns by value.
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    BLEScanResults *results = scanner->start(3, false);
+#else
+    BLEScanResults scanResults = scanner->start(3, false);
+    BLEScanResults *results = &scanResults;
+#endif
+    for (int i = 0; results && i < results->getCount(); ++i) {
+      BLEAdvertisedDevice device = results->getDevice(i);
+      if (!isControlD(device)) continue;
+      Serial.printf("[Control D] Connecting %s (%s)\n",
+                    device.getAddress().toString().c_str(), device.getName().c_str());
+      if (!client->connect(&device)) continue;
+      // Core 2.0.17 retains a client's cached service objects after disconnect.
+      // Rediscover on every connection so handles/callbacks use the new session.
+      client->getServices();
+      BLERemoteService *service = client->getService(BLEUUID(CONTROL_D_SERVICE_UUID));
+      BLERemoteCharacteristic *characteristic = service
+          ? service->getCharacteristic(BLEUUID(CONTROL_D_NOTIFY_UUID)) : nullptr;
+      if (!characteristic || !characteristic->canNotify()) {
+        Serial.println("[Control D] Expected notify characteristic unavailable");
+        client->disconnect();
+        break;  // Let the asynchronous disconnect complete before another attempt.
+      }
+      clearOximeter(true);
+      connectedAtUs = esp_timer_get_time();
+      characteristic->registerForNotify(notifyControlD);
+      Serial.println("[Control D] Notifications requested; waiting for BCI frames");
+      break;
+    }
+    scanner->clearResults();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+  }
+}
+
+void printVitalsDebug() {
+  if (millis() - debugStartMs < 1000) return;
+  OximeterSnapshot sample = copyOximeter();
+  const char *status = oximeterStatus(sample, esp_timer_get_time());
+  Serial.printf("[VITALS] Control D=%s", status);
+  if (!strcmp(status, "valid")) {
+    Serial.printf(" HR=%u bpm SpO2=%u%%", sample.reading.pulse, sample.reading.spo2);
+  }
+  Serial.printf(" | BT=%s sync=%s ECG=%s\n", SerialBT.hasClient() ? "connected" : "disconnected",
+                clockSynced ? "yes" : "waiting", AD8232_PRESENT ? "enabled" : "disabled");
+  debugStartMs = millis();
+}
+
+bool sendVitalsJson(const EcgChunk *ecg, bool includeTemperature,
+                    const OximeterSnapshot &sample, bool includeReading, uint64_t nowUs) {
+  if (!SerialBT.hasClient() || !clockSynced) return false;
+  const bool hasTemperature = includeTemperature && hasDs18b20Sensor();
+  const char *status = oximeterStatus(sample, nowUs);
+  includeReading = includeReading && sample.connected && sample.receivedUs
+      && nowUs - sample.receivedUs < CONTROL_D_STALE_US;
+  const uint64_t firstMonotonicUs = ecg ? ecg->firstMonotonicUs
+      : hasTemperature ? latestTemperatureMonotonicUs
+      : includeReading ? sample.receivedUs : nowUs;
+  String json;
+  json.reserve(1400);
+  json = "{\"schema_version\":2,\"sensor_type\":\"vitals\",\"packet_number\":";
+  json += String(packetNumber++);
+  json += ",\"first_sample_timestamp_us\":";
+  appendUint64(json, synchronizedTimestamp(firstMonotonicUs));
+  json += ",\"timestamp_clock\":\"unix_us\",\"timestamp_source\":\"";
+  json += ecg ? "ecg" : hasTemperature ? "ds18b20_conversion_complete"
+      : includeReading ? "control_d_ble_receive" : "oximeter_status";
+  json += "\",\"vitals_source\":\"control_d\",\"oximeter_connected\":";
+  json += sample.connected ? "true" : "false";
+  json += ",\"oximeter_status\":\"";
+  json += status;
+  json += "\",\"oximeter_reading_id\":";
+  if (includeReading) appendUint64(json, sample.frameNumber); else json += "null";
+  json += ",\"vitals_measurement_timestamp_us\":";
+  if (includeReading) appendUint64(json, synchronizedTimestamp(sample.receivedUs)); else json += "null";
+  json += ",\"heart_rate_bpm\":";
+  if (includeReading && sample.reading.valid) json += String(sample.reading.pulse); else json += "null";
+  json += ",\"spo2_percent\":";
+  if (includeReading && sample.reading.valid) json += String(sample.reading.spo2); else json += "null";
+  json += ",\"spo2_confidence_percent\":null,\"ecg_sample_rate_hz\":";
+  json += String(ECG_SAMPLE_RATE_HZ);
+  json += ",\"ecg_samples\":[";
+  if (ecg) {
+    for (size_t i = 0; i < ECG_SAMPLES_PER_PACKET; ++i) {
+      if (i) json += ',';
       json += String(ecg->samples[i]);
     }
   }
-  json += ']';
-
-  json += ",\"lead_off\":";
-  json += ecg != nullptr
-  ? String(ecg->leadOff)
-  : "null";
-
-  json += ",\"ppg_sample_rate_hz\":";
-  json += String(PPG_SAMPLE_RATE_HZ);
-
-  json += ",\"ppg_first_sample_timestamp_us\":";
-  if (hasPpg) {
-    appendUint64(
-      json,
-      synchronizedTimestamp(ppgFirstMonotonicUs)
-    );
-  } else {
-    json += "null";
-  }
-
-  json += ",\"ppg_red\":[";
-  if (hasPpg) {
-    appendUnsignedArray(
-      json,
-      ppgSamples,
-      ppgCount,
-      true
-    );
-  }
-
-  json += "],\"ppg_ir\":[";
-  if (hasPpg) {
-    appendUnsignedArray(
-      json,
-      ppgSamples,
-      ppgCount,
-      false
-    );
-  }
-  json += ']';
-
+  json += "],\"lead_off\":";
+  json += ecg ? String(ecg->leadOff) : "null";
   json += ",\"ds18b20_sample_rate_hz\":";
   json += String(DS18B20_SAMPLE_RATE_HZ);
 
@@ -660,196 +657,78 @@ void sendVitalsJson(
   }
   json += ']';
 
-  json +=
-  ",\"heart_rate_bpm\":null,"
-  "\"spo2_percent\":null,"
-  "\"spo2_confidence_percent\":null,"
-  "\"ppg_measurement_timestamp_us\":null";
 
   json += ",\"dropped_ecg_chunks\":";
   json += String(droppedEcgChunks);
-
   json += '}';
-
-  SerialBT.println(json);
+  return SerialBT.println(json) > 0;
 }
 
 void setup() {
   Serial.begin(115200);
-
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
-  Wire.setClock(100000);
-
-  // Use the backward-compatible SSP API, then explicitly select NoInputNoOutput.
-  // This works with the Arduino-ESP32 2.x core pinned in platformio.ini.
   SerialBT.enableSSP();
   SerialBT.onAuthComplete([](bool success) {
     Serial.printf("[BT] Authentication: %s\n", success ? "SUCCESS" : "FAILED");
   });
+  // In pinned core 2.0.17 btStart() uses BTDM. Do not release BLE memory.
   if (!SerialBT.begin("VitalMind-Vitals")) {
-    Serial.println("Bluetooth failed to start");
+    Serial.println("SPP start failed");
     while (true) delay(1000);
   }
-  esp_bt_io_cap_t btIoCapability = ESP_BT_IO_CAP_NONE;
-  const esp_err_t btSecurityStatus = esp_bt_gap_set_security_param(
-    ESP_BT_SP_IOCAP_MODE, &btIoCapability, sizeof(btIoCapability));
-  if (btSecurityStatus != ESP_OK) {
-    Serial.printf("[BT] Pairing configuration failed: %d\n", btSecurityStatus);
+  BLEDevice::init("VitalMind-Vitals");
+  esp_bt_io_cap_t capability = ESP_BT_IO_CAP_NONE;
+  if (esp_bt_gap_set_security_param(ESP_BT_SP_IOCAP_MODE, &capability, sizeof(capability)) != ESP_OK) {
+    Serial.println("SPP pairing configuration failed");
     while (true) delay(1000);
   }
-
-  // Pairing cleanup is disabled because this Arduino-ESP32 BluetoothSerial
-  // version does not provide deleteAllBondedDevices() or
-  // getNumberOfBondedDevices().
-  Serial.println("[BT] SSP NoInputNoOutput ready: VitalMind-Vitals");
-
-  const PulseExpressStatus beginStatus = pulseExpress.begin();
-  Serial.printf("Pulse Express begin: 0x%02X\n", static_cast<uint8_t>(beginStatus));
-  if (beginStatus == PulseExpressStatus::Ok) {
-    const auto version = pulseExpress.version();
-    Serial.printf("Hub firmware: %u.%u.%u\n", version.major, version.minor, version.patch);
-    const PulseExpressStatus modeStatus = pulseExpress.startRaw();
-    Serial.printf("Pulse Express startRaw: 0x%02X\n", static_cast<uint8_t>(modeStatus));
-    pulseExpressReady = modeStatus == PulseExpressStatus::Ok;
-  }
-  if (!pulseExpressReady) {
-    Serial.println("PPG unavailable; continuing DS18B20/optional ECG tests.");
-  }
-
   discoverDs18b20Sensors();
   startDs18b20Conversion();
-
   if (AD8232_PRESENT) {
     analogReadResolution(12);
-    analogSetPinAttenuation(
-      PIN_ECG_OUT,
-      ADC_11db
-    );
-
+    analogSetPinAttenuation(PIN_ECG_OUT, ADC_11db);
     pinMode(PIN_ECG_LO_PLUS, INPUT);
     pinMode(PIN_ECG_LO_MINUS, INPUT);
-
-    ecgQueue =
-    xQueueCreate(8, sizeof(EcgChunk));
-
-    xTaskCreatePinnedToCore(
-      ecgSamplerTask,
-      "ecg-sampler",
-      4096,
-      nullptr,
-      2,
-      nullptr,
-      1
-    );
+    ecgQueue = xQueueCreate(8, sizeof(EcgChunk));
+    if (!ecgQueue || xTaskCreatePinnedToCore(ecgSamplerTask, "ecg-sampler", 4096,
+                                            nullptr, 2, nullptr, 1) != pdPASS) {
+      Serial.println("ECG task allocation failed");
+      while (true) delay(1000);
+    }
   }
-
+  if (xTaskCreatePinnedToCore(controlDWorker, "control-d-ble", 8192,
+                              nullptr, 1, nullptr, 0) != pdPASS) {
+    Serial.println("Control D task allocation failed");
+    while (true) delay(1000);
+  }
   debugStartMs = millis();
-  Serial.println(
-    "Raw PPG + DS18B20 test started; "
-    "pair VitalMind-Vitals"
-  );
+  Serial.println("Control D acquisition started. Pair Jetson with VitalMind-Vitals.");
 }
 
 void loop() {
   updateConnectionState();
-  printVitalsDebug();
   handleBluetoothCommands();
-
-  const bool haveNewTemperatureSample =
-  updateDs18b20Sampling();
-
-  while (pulseExpressReady) {
-    PulseExpressRawSample raw[PPG_SAMPLES_PER_PACKET];
-    size_t count = 0;
-
-    const PulseExpressStatus status =
-    pulseExpress.readRaw(
-      raw,
-      PPG_SAMPLES_PER_PACKET,
-      &count,
-      true
-    );
-
-    if (status == PulseExpressStatus::Ok) {
-      if (count == 0) {
-        break;
-      }
-
-      debugPpgSamples += count;
-      debugRed = raw[count - 1].red;
-      debugIr = raw[count - 1].ir;
-      haveDebugPpg = true;
-      lastDebugPpgMs = millis();
-      const uint64_t readCompleteUs =
-      esp_timer_get_time();
-
-      const uint64_t spanUs =
-      (
-        static_cast<uint64_t>(count - 1) *
-        1000000ULL
-      ) / PPG_SAMPLE_RATE_HZ;
-
-      const uint64_t firstUs =
-      readCompleteUs - spanUs;
-
-      sendVitalsJson(
-        nullptr,
-        raw,
-        count,
-        firstUs,
-        false
-      );
-
-      if (count < PPG_SAMPLES_PER_PACKET) {
-        break;
-      }
-
-      handleBluetoothCommands();
-      continue;
-    }
-
-    if (
-      status !=
-      PulseExpressStatus::NoDataAvailable
-    ) {
-      static uint32_t lastErrorMs = 0;
-      if (millis() - lastErrorMs >= 1000) {
-        Serial.printf("Pulse Express raw read error: 0x%02X\n", static_cast<uint8_t>(status));
-        lastErrorMs = millis();
-      }
-      delay(5);
-    }
-
-    break;
-  }
-
+  printVitalsDebug();
+  const bool newTemperature = updateDs18b20Sampling();
+  OximeterSnapshot sample = copyOximeter();
+  const uint64_t nowUs = esp_timer_get_time();
   if (AD8232_PRESENT) {
     EcgChunk chunk;
-
-    while (
-      xQueueReceive(ecgQueue, &chunk, 0) ==
-      pdTRUE
-    ) {
-      debugEcgSamples += ECG_SAMPLES_PER_PACKET;
-      debugEcg = chunk.samples[ECG_SAMPLES_PER_PACKET - 1];
-      debugLeadOff = chunk.leadOff;
-      sendVitalsJson(
-        &chunk,
-        nullptr,
-        0,
-        0,
-        false
-      );
+    while (xQueueReceive(ecgQueue, &chunk, 0) == pdTRUE) {
+      sendVitalsJson(&chunk, false, sample, false, nowUs);
     }
   }
-
-  if (haveNewTemperatureSample) {
-    sendVitalsJson(
-      nullptr,
-      nullptr,
-      0,
-      0,
-      true
-    );
+  if (newTemperature) sendVitalsJson(nullptr, true, sample, false, nowUs);
+  static uint32_t lastPublishMs = 0;
+  static uint64_t lastFrameSent = 0;
+  static const char *lastStatus = "";
+  const char *status = oximeterStatus(sample, nowUs);
+  if (strcmp(lastStatus, status) || millis() - lastPublishMs >= CONTROL_D_PUBLISH_INTERVAL_MS) {
+    const bool newReading = sample.frameNumber != lastFrameSent;
+    if (sendVitalsJson(nullptr, false, sample, newReading, nowUs)) {
+      lastPublishMs = millis();
+      lastStatus = status;
+      lastFrameSent = sample.frameNumber;
+    }
   }
+  delay(1);
 }
