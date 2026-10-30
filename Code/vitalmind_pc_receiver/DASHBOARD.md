@@ -1,3 +1,5 @@
+> USB microphone update: for the current Jetson + mini USB mic setup, follow [USB_MICROPHONE.md](USB_MICROPHONE.md). Audio Bluetooth ports below are legacy ESP32-only instructions. Vitals still use Bluetooth.
+
 # VitalMind dashboard — step 1
 
 From `Code/vitalmind_pc_receiver`:

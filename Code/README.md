@@ -1,12 +1,14 @@
 # VitalMind Phase-1 ESP32 acquisition sketches
 
-The biosignal node receives device-reported pulse rate and SpO2 from Control D over BLE, then sends schema-v2 JSON to the Jetson over Bluetooth Classic SPP. It retains the two DS18B20 channels and optional raw AD8232 ECG. The audio node and USB camera are unchanged. No raw PPG is acquired, estimated or recorded. See [CONTROL_D_MIGRATION.md](CONTROL_D_MIGRATION.md) for firmware setup, packet schema and verification.
+The biosignal node receives device-reported pulse rate and SpO2 from Control D over BLE, then sends schema-v2 JSON to the Jetson over Bluetooth Classic SPP. It retains the two DS18B20 channels and optional raw AD8232 ECG. Audio now comes directly from a mini USB microphone on Jetson; the USB camera remains a live preview. Follow [USB microphone setup](vitalmind_pc_receiver/USB_MICROPHONE.md) for multimodal testing. No raw PPG is acquired, estimated or recorded. See [CONTROL_D_MIGRATION.md](CONTROL_D_MIGRATION.md) for firmware setup, packet schema and verification.
 
 ## Important board requirement
 
 The sketches use `BluetoothSerial`, i.e. Bluetooth Classic SPP. Use an original ESP32 / ESP32-WROOM / ESP32 DevKit V1 for both nodes. ESP32-S3, ESP32-C3, and ESP32-C6 do **not** support Bluetooth Classic SPP. The laptop synchronizes both ESP clocks to Unix time before packets are transmitted.
 
-## ESP32 #1: audio node (two INMP441 microphones)
+## Legacy ESP32 #1: audio node (two INMP441 microphones)
+
+This section is retained for old hardware. The current mini USB microphone plugs directly into Jetson and needs no audio ESP32, I2S wiring, firmware upload, or audio RFCOMM port.
 
 | ESP32 GPIO | INMP441 left | INMP441 right | Purpose |
 |---|---|---|---|
@@ -73,7 +75,9 @@ Do initial tests with a function generator / no electrodes. For any person-conne
 
 # VitalMind Bluetooth receiver
 
-## 1. Pair both ESP32 boards
+For the current mini USB microphone, use [USB_MICROPHONE.md](vitalmind_pc_receiver/USB_MICROPHONE.md). The following two-board Bluetooth instructions describe the legacy audio path.
+
+## 1. Pair both ESP32 boards (legacy audio)
 
 Upload the updated sketches and power both original ESP32/WROOM boards. In Windows Bluetooth settings, pair with `VitalMind-Audio` and `VitalMind-Vitals`. Open Device Manager -> Ports (COM & LPT), then note the outgoing Standard Serial over Bluetooth Link COM port for each device.
 
