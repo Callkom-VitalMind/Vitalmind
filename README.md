@@ -2,6 +2,13 @@
 
 Implementation and setup: [Code/CONTROL_D_MIGRATION.md](Code/CONTROL_D_MIGRATION.md).
 
+Jetson continuation handoff: [start here](Resources/jetson_handoff/README.md) and
+[implementation status](JETSON_IMPLEMENTATION_STATUS.md). The deployed SSD project
+was last tested on 1 November 2026; this handoff was documented on 8 November.
+The final Jetson-only source has **not yet been copied into this repository**.
+The existing `Code/` files remain the earlier acquisition baseline. Read the
+handoff's recovery instructions before continuing development.
+
 # Project Title
 
 ### Team Details
