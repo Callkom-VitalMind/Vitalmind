@@ -1,10 +1,27 @@
 # VitalMind Jetson implementation status
 
-**Handoff prepared:** 8 November 2026. **Last recorded implementation/hardware session:** 31 October–1 November 2026.
+**Handoff updated:** 12 November 2026. **Latest actual hardware session:** 12 November 2026. Earlier detailed results below remain historical unless explicitly refreshed here.
 
-This is an offline continuation report reconstructed from the recorded terminal work and user-confirmed tests. It is **not** a fresh export of the Jetson's append-only report with this same filename. The board was unavailable on 8 November, and its last known SSH address timed out. Source bytes, installed versions and runtime state have not been reverified on the board today.
+This repository report combines the original 8 November offline handoff with the verified 12 November session. It is **not** the complete Jetson append-only report. Four actual source files were recovered; the complete deployed application and private evidence still require export.
 
-The user asked to commit this account of the completed work while the Jetson is unavailable. This commit adds documentation; it does not claim to contain the final deployed source. Existing repository code and history are preserved.
+## Latest continuation checkpoint — 12 November
+
+- Pulled upstream `f2ec5ce2552f06b2df922049e84f5e2a24992d25` (`change ds18b20 temperature sensor to tmp117`) before this update. The incoming ZIP was byte-identical to the local untracked ZIP; preserved it before fast-forwarding. Existing upstream files/history are retained.
+- **Two source versions need reconciliation:** root `Code/` is the latest upstream ESP32/TMP117 acquisition code; the SSD deployment contains the newer voice/chat/review work with its earlier temperature handling. Four byte-exact deployed files are preserved separately in [the partial recovery](Resources/jetson_handoff/recovered_source_20261112/README.md), with hashes. Do not overlay the incomplete snapshot onto the upstream code or deploy an older receiver over the complete SSD project.
+- Reconnected to verified Jetson `sarcs.local` at `10.149.124.206`; SSH host key matched the previously used board. Project `/mnt/ssd/vitalmind`, ARM `.venv`, SSD mount and files were inspected. Root had about 1.5 GiB free; SSD about 190 GiB. These are session observations, not current capacity guarantees.
+- Preserved the previous dashboard log, restored the existing ESP32 RFCOMM binding/device ACL after user-entered sudo authentication, and restarted the existing dashboard and isolated Ollama on port 11435. Model availability check passed without inference; Ollama reported 0.30.6 and the recorded model digest matched. The owner's port-11434 service and Tailscale were left intact.
+- Direct laptop HTTP `/` and `/api/live` returned 200 at `http://10.149.124.206:8000`. USB PnP microphone captured **one channel at 44,100 Hz**. ESP32/Control D later reported connected, valid readings with age 0.385 seconds at a checkpoint.
+- One user-triggered voice turn reached `replied`: model stage 21.096 seconds, no voice/receiver error at that checkpoint. Only text lengths were recorded (5 transcript characters, 156 reply characters); no conversation content is included here. This demonstrates one short integration turn, not answer quality, speech accuracy or clinical validation. The 66-check suite was **not rerun** on 12 November.
+- **Subsequent fault:** the ESP32 serial stream disconnected (`device reports readiness to read but returned no data`), and the existing receiver stopped acquisition, including audio. No fix was applied. This is additional evidence that sustained reliability/reconnection remains unfinished.
+- User described **one TMP117 attached directly to Jetson**. Identification-register probes at addresses 0x48–0x4B on header buses 7 and 1 received no device response. No working direct-Jetson temperature acquisition was established. The later upstream commit instead documents TMP117 on **ESP32 GPIO21/22, 3V3/GND**, address 0x48. Confirm actual wiring and installed firmware before choosing either path; do not silently assume they match.
+- The user stopped dashboard/receiver edits before any were applied. The single-microphone/single-temperature UI refinement and direct-Jetson TMP117 driver remain pending. Camera preview support remains existing functionality; camera image inference and clinical audio analysis were not implemented. Camera-enabled multimodality was discussed only, with camera optional/disabled until a defined task and evaluation exist.
+- On-board restart metadata/report entries were saved during the hardware session (`evidence/resume_check_*`, `evidence/resume_user_test_*`, `JETSON_IMPLEMENTATION_STATUS.md`). These complete files have not been retrieved here. Later handoff preparation found the shared SSH session closed, the laptop on a different network and `sarcs.local` unresolved. **Current process/hardware state is unknown**; this does not establish that the board was shut down.
+
+**Next action:** reconnect the board and finish the read-only source/config/test/report export described in the runbook. Reconcile the upstream TMP117 change with the deployed voice/review source, confirm wiring, then reproduce software checks and hardware acceptance. Preserve rollback paths. No flashing, cleanup or additional implementation is authorized by this handoff-only update.
+
+## Historical implementation detail
+
+The following deployment table and milestone details describe the 31 October–1 November baseline. The checkpoint above supersedes their older network, shutdown and source-recovery statements.
 
 ## Start here
 

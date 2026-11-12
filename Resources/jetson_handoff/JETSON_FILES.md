@@ -1,6 +1,6 @@
 # Files to recover from the Jetson
 
-All paths below are relative to `/mnt/ssd/vitalmind`. Their existence/content is recorded from the implementation sessions, not freshly verified on 8 November. Retrieve this tree before replacing the older GitHub baseline. Do not create look-alike files from this list and label them the deployed source.
+All paths below are relative to `/mnt/ssd/vitalmind`. On 12 November the project tree was inspected and four actual files were exported to [the partial snapshot](recovered_source_20261112/README.md), with SHA256 hashes. The remaining source, tests, full report and private evidence still require retrieval. Root `Code/` now includes upstream ESP32 TMP117 changes; merge deliberately after complete recovery. Do not create look-alike files from this inventory and label them deployed source.
 
 ## Source and configuration
 

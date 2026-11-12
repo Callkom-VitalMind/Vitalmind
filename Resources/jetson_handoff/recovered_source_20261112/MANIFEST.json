@@ -1,0 +1,26 @@
+{
+  "origin": "Read-only export from /mnt/ssd/vitalmind on 2026-11-12; captured before later upstream TMP117 changes",
+  "complete_deployment": false,
+  "files": [
+    {
+      "path": "Code/vitalmind_pc_receiver/dashboard.html",
+      "bytes": 19148,
+      "sha256": "bafdd65f2f063235eacaf00065e214f89c93aefcee14d78b1a4bdeaa5b5627cd"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/dashboard_server.py",
+      "bytes": 24451,
+      "sha256": "0ae42349386a532874e9cffe4e7b3a7890719930a04ad03fa8bcf82079744860"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/usb_audio.py",
+      "bytes": 8583,
+      "sha256": "b9334c5398ffe536c5c1fd5ae32bc3b7c338924f874c789b921187eae36defa9"
+    },
+    {
+      "path": "run_dashboard_lan.sh",
+      "bytes": 2725,
+      "sha256": "b904f8419c3c4ea83665289012fa96e70b16d9a8be6cfe0171a7c12dcab9a87d"
+    }
+  ]
+}

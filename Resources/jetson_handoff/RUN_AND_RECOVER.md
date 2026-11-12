@@ -1,10 +1,10 @@
 # Recover, verify and restart the Jetson project
 
-These instructions describe the recorded deployment. They were **not executed against the board on 8 November**, because it is unavailable. First verify paths, current hardware and ownership. The final source is not yet in this repository.
+These instructions describe the recorded deployment. Startup/device binding and a user-triggered voice turn were exercised again on 12 November; complete source recovery and the full software suite were not. Four deployed files are available in [a partial snapshot](recovered_source_20261112/README.md), which cannot run independently. Root `Code/` now has the upstream ESP32 TMP117 change; reconcile it with the SSD voice/review source and actual wiring before deployment. First verify paths, current hardware and ownership.
 
 ## 1. Reconnect without sharing a password
 
-Find the Jetson's current IP from its own terminal/router. The last known address was `10.132.21.206`; it timed out during this handoff. Replace the quoted placeholder before running:
+Find the Jetson's current IP from its own terminal/router or resolve `sarcs.local`. The last verified address was `10.149.124.206` on 12 November; the laptop subsequently changed networks and name resolution failed. Replace the quoted placeholder before running:
 
 ```sh
 JETSON_HOST='sarcs@REPLACE_WITH_CURRENT_IP'

@@ -1,8 +1,8 @@
 # Continue the VitalMind Jetson work
 
-This handoff was prepared on **8 November 2026** from recorded terminal work. The last demonstrated deployment was **1 November 2026** on `/mnt/ssd/vitalmind` on the Jetson Orin Nano.
+This handoff was updated on **12 November 2026** after a new hardware session at `/mnt/ssd/vitalmind` on the Jetson Orin Nano. The original 8 November offline account is retained below as historical context.
 
-The Jetson is unavailable during this handoff. Its last address did not answer, and the user requested a documentation commit from the recorded work. **The final deployed source and evidence have not been retrieved into GitHub.** This is a continuation record, not a replacement implementation or a fresh hardware verification.
+The dashboard, mono USB microphone, local model and one voice turn were verified on 12 November. A later ESP32 disconnect stopped acquisition; sustained reliability remains unfinished. At handoff preparation the shared session had ended and the board could not be rediscovered on the laptop's changed network. **The complete deployed source and evidence remain unrecovered.** Four actual files with hashes are included in [the partial source recovery](recovered_source_20261112/README.md); it is not runnable by itself.
 
 ## What to read
 
@@ -26,4 +26,6 @@ GitHub was fetched on 8 November before preparing this handoff. Local `main` and
 
 This handoff preserves the existing source, presentations and prior commits. It adds the status/runbooks and original brief, plus this index in the root README. It does **not** silently replace the acquisition baseline with guessed or partially reconstructed Jetson code. The supplied ZIP is deliberately not committed: the important current source must be recovered from the board, and duplicate archives are not a substitute.
 
-The next person should first obtain the board, export its project source into a separate local recovery directory, compare it with the existing repository, and only then prepare a reviewed source commit. Do not overwrite the SSD deployment by copying the older GitHub `Code/` over it.
+On 12 November upstream advanced to `f2ec5ce` (ESP32 TMP117); this was pulled before the handoff update. Root `Code/` now follows that version. It still lacks the full SSD voice/review implementation. The user's direct-Jetson TMP117 wiring statement conflicts with the new ESP32 wiring instructions, and direct header probes found no sensor response. No new temperature driver or mono-only UI was deployed.
+
+The next person should obtain the board, export the remaining source into separate staging, and merge the actual voice/review implementation with the upstream temperature migration only after checking hardware and packet schemas. Do not overwrite the SSD deployment from either the partial snapshot or the root acquisition-only source.
