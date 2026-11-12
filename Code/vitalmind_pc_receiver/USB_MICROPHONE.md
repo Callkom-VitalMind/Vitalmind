@@ -1,7 +1,7 @@
 # Mini USB microphone + Jetson multimodal test
 
 Current connections: mini USB mic -> Jetson USB audio; USB camera -> Jetson V4L2;
-Control D/temperatures/optional ECG -> biosignal ESP32 -> Jetson Bluetooth SPP.
+Control D/TMP117/AD8232 -> biosignal ESP32 -> Jetson Bluetooth SPP.
 The audio ESP32 and INMP441 microphones are no longer required. Legacy
 `--audio-port` remains available for old audio hardware.
 
@@ -63,7 +63,7 @@ second RFCOMM port is needed. Then run:
 python dashboard_server.py --audio-device 2 --vitals-port /dev/rfcomm0 --camera /dev/video0 --debug
 ```
 
-Verify microphone/playback, Control D, temperatures and camera together. Omit
+Verify microphone/playback, Control D, temperature, ECG and camera together. Omit
 unavailable modalities for isolated tests. This runs locally without cloud speech.
 To record audio and biosignals, stop and repeat with `--record`:
 

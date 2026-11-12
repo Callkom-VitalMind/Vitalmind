@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 from audio_preview import AudioPreview, make_wav
 from camera_preview import CameraPreview
-from vitals_processing import temperature_celsius
+from vitals_processing import Tmp117Reading, temperature_celsius
 from processed_vitals import ProcessedVitals
 from usb_audio import add_audio_arguments, validate_audio_arguments, usb_audio_worker
 
@@ -75,12 +75,14 @@ class LiveState:
                 for channel, name in enumerate(("left", "right")[:samples.shape[1]]):
                     self.traces[name].append([stamp, int(samples[i][channel])])
 
-    def vitals(self, packet, ecg, temperature, valid, labels):
+    def vitals(self, packet, ecg, temperature, valid, labels, tmp117=None):
         with self.lock:
             reading = self.oximeter.update(packet)
             stamp = packet["first_sample_timestamp_us"]
             if len(temperature):
                 stamp = max(stamp, packet["ds18b20_sample_timestamp_us"])
+            if tmp117 is not None:
+                stamp = max(stamp, tmp117.timestamp_us)
             new_reading = reading is not None
             self._packet("vitals", int(packet["packet_number"]), stamp, int(new_reading))
             if len(ecg):
@@ -93,6 +95,12 @@ class LiveState:
                 for i, label in enumerate(labels):
                     self.temperatures[label] = dict(value=temperature_celsius(temperature[0][i], label, valid[0][i]),
                         timestamp_us=int(packet["ds18b20_sample_timestamp_us"]), received=time.monotonic())
+
+            if tmp117 is not None:
+                self.temperatures["tmp117"] = dict(
+                    value=tmp117.celsius, timestamp_us=tmp117.timestamp_us,
+                    received=time.monotonic(),
+                )
 
     def snapshot(self):
         with self.lock:
@@ -135,6 +143,7 @@ class PreviewWindows:
     def add_regular_samples(self, *args): pass
     def add_vital_reading(self, *args): pass
     def add_temperature_sample(self, *args): pass
+    def add_tmp117(self, *args): pass
     def advance_vitals(self, *args): pass
     def flush_all(self): pass
 
@@ -151,8 +160,9 @@ def demo_worker(state, stop):
             first_sample_timestamp_us=first, timestamp_clock="unix_us", vitals_source="control_d",
             oximeter_connected=True, oximeter_status="valid", oximeter_reading_id=number+1,
             heart_rate_bpm=72, spo2_percent=98, spo2_confidence_percent=None,
-            vitals_measurement_timestamp_us=first, ds18b20_sample_timestamp_us=first, lead_off=None)
-        state.vitals(packet, [], [[536, 400]], [[True, True]], ("skin","ambient"))
+            vitals_measurement_timestamp_us=first, lead_off=None)
+        temperature = Tmp117Reading(first, 4320) if number % 10 == 0 else None
+        state.vitals(packet, [], [], [], None, temperature)
         number += 1
         stop.wait(0.1)
 

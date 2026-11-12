@@ -1,6 +1,6 @@
 # VitalMind Phase-1 ESP32 acquisition sketches
 
-The biosignal node receives device-reported pulse rate and SpO2 from Control D over BLE, then sends schema-v2 JSON to the Jetson over Bluetooth Classic SPP. It retains the two DS18B20 channels and optional raw AD8232 ECG. Audio now comes directly from a mini USB microphone on Jetson; the USB camera remains a live preview. Follow [USB microphone setup](vitalmind_pc_receiver/USB_MICROPHONE.md) for multimodal testing. No raw PPG is acquired, estimated or recorded. See [CONTROL_D_MIGRATION.md](CONTROL_D_MIGRATION.md) for firmware setup, packet schema and verification.
+The biosignal node receives device-reported pulse rate and SpO2 from Control D over BLE, then sends schema-v2 JSON to the Jetson over Bluetooth Classic SPP. It samples one TMP117 and raw AD8232 ECG. Audio now comes directly from a mini USB microphone on Jetson; the USB camera remains a live preview. Follow [USB microphone setup](vitalmind_pc_receiver/USB_MICROPHONE.md) for multimodal testing. No raw PPG is acquired, estimated or recorded. See [CONTROL_D_MIGRATION.md](CONTROL_D_MIGRATION.md) for firmware setup, packet schema and verification.
 
 ## Important board requirement
 
@@ -30,10 +30,10 @@ SDA/SCL/RST/MFIO wiring. No Control D vendor library is needed. The sketch uses 
 Arduino-ESP32 BLE and BluetoothSerial libraries plus the included BCI decoder.
 
 Build/upload from the project root with `pio run -e biosignal_control_d -t upload`.
-The root `platformio.ini` pins Arduino-ESP32 2.0.17 and OneWire 2.3.8, and selects a
+The root `platformio.ini` pins Arduino-ESP32 2.0.17 and selects a
 3 MB application partition for the combined BLE/SPP firmware. Arduino IDE users:
 install Espressif ESP32 boards 2.0.17, select ESP32 Dev Module / Huge APP (3MB No OTA),
-install OneWire 2.3.8, and keep both `.h` files beside the `.ino`.
+and keep both `.h` files beside the `.ino`. TMP117 uses the core's Wire library.
 
 Set `CONTROL_D_BLE_ADDRESS` in `ControlDConfig.h` to your unit's address when known.
 The empty default scans by UUID/name and logs the selected device. Verify that address.
@@ -42,19 +42,24 @@ with **VitalMind-Vitals**, not with the oximeter. The oximeter reconnects automa
 New readings are published at up to 1 Hz plus immediate validity/status changes; a
 three-second timeout clears stale values. No data for ten seconds triggers a BLE reconnect.
 
-Temperature wiring remains skin GPIO25 and ambient GPIO26, each using the existing
-1-Wire pull-up and 3.3 V/GND arrangement. `AD8232_PRESENT=false` remains the default.
-When fitted, enable it for 50-sample raw ECG chunks at 500 SPS.
+### Sensor wiring
 
-### Future AD8232 connections
-
-| ESP32 GPIO | AD8232 pin | Purpose |
+| Sensor | Module pin | ESP32 |
 |---|---|---|
-| 3V3 | 3.3V | power |
-| GND | GND | common ground |
-| GPIO 34 | OUTPUT | raw ECG analogue signal |
-| GPIO 35 | LO+ | lead-off input |
-| GPIO 32 | LO- | lead-off input |
+| TMP117 | SDA | GPIO21 |
+| TMP117 | SCL | GPIO22 |
+| TMP117 | VCC | 3V3 |
+| TMP117 | GND | GND |
+| AD8232 | OUTPUT | GPIO32 |
+| AD8232 | LO+ | GPIO34 |
+| AD8232 | LO− | GPIO35 |
+| AD8232 | 3.3V | 3V3 |
+| AD8232 | GND | GND |
+
+The TMP117 uses I²C address `0x48` and delivers one signed temperature reading
+per second. Celsius equals the raw word divided by 128. The sketch enables
+AD8232 sampling at 500 samples/s in 50-sample chunks. Set `AD8232_PRESENT=false`
+for a test without the ECG module fitted.
 
 ## Packet formats and synchronization
 
@@ -118,6 +123,7 @@ import numpy as np
 window = np.load("captures/session_.../windows/window_....npz")
 stereo_audio = window["audio_stereo_int24_in_int32"]  # shape (samples, 2)
 audio_times = window["audio_timestamp_unix_us"]
+temperature = window["tmp117_celsius"]
 ecg_adc = window["ecg_adc_counts"]
 ecg_times = window["ecg_timestamp_unix_us"]
 heart_rate = window["heart_rate_bpm"]
@@ -128,3 +134,5 @@ source = window["vitals_source"]
 ```
 
 Packed signed 24-bit audio is losslessly sign-extended to NumPy `int32`. No audio sample is averaged, filtered or discarded by the parser.
+
+Codex assisted with replacing the DS18B20 acquisition with one TMP117 and updating the AD8232 pinout for the perfboard.

@@ -236,6 +236,37 @@ class ControlDVitalsTests(unittest.TestCase):
                 np.testing.assert_array_equal(saved["ds18b20_raw_1_16_c"], [[464, 519]])
                 self.assertEqual(saved["heart_rate_bpm"].tolist(), [72])
 
+    def test_tmp117_signed_counts_and_invalid_reading(self):
+        stamp = time.time_ns() // 1000
+        readings = [
+            dict(packet(1, 1, stamp), tmp117_sample_timestamp_us=stamp,
+                 tmp117_raw_1_128_c=-128, tmp117_valid=True,
+                 ecg_samples=[100, 101], lead_off=0),
+            dict(packet(2, None, stamp+1), tmp117_sample_timestamp_us=stamp+1,
+                 tmp117_raw_1_128_c=0, tmp117_valid=True),
+            dict(packet(3, None, stamp+2), tmp117_sample_timestamp_us=stamp+2,
+                 tmp117_raw_1_128_c=None, tmp117_valid=False),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "windows").mkdir()
+            state = self.run_worker(readings, root)
+            self.assertIsNone(state.snapshot()["temperatures"]["tmp117"]["value"])
+            self.assertEqual(state.snapshot()["oximeter_vitals"]["heart_rate_bpm"], 72)
+            self.assertEqual(len(state.snapshot()["traces"]["ecg"]), 2)
+            counts, temperatures, validity, timestamps = [], [], [], []
+            for window in sorted((root / "windows").glob("*.npz")):
+                with np.load(window, allow_pickle=False) as saved:
+                    counts.extend(saved["tmp117_raw_1_128_c"])
+                    temperatures.extend(saved["tmp117_celsius"])
+                    validity.extend(saved["tmp117_valid"])
+                    timestamps.extend(saved["tmp117_timestamp_unix_us"])
+            self.assertEqual(counts, [-128, 0, 0])
+            self.assertEqual(temperatures[:2], [-1.0, 0.0])
+            self.assertTrue(np.isnan(temperatures[-1]))
+            self.assertEqual(validity, [True, True, False])
+            self.assertEqual(timestamps, [stamp, stamp+1, stamp+2])
+
     def test_raw_regular_sample_storage_is_unavailable(self):
         with tempfile.TemporaryDirectory() as directory:
             windows = receiver.FiveSecondWindows(Path(directory), require_audio=False)

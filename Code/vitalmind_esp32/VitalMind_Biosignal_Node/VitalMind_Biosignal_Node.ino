@@ -1,6 +1,6 @@
 /* VitalMind biosignal node, schema v2.
  * Control D BLE processed pulse/SpO2 -> Bluetooth Classic SPP -> Jetson.
- * Two existing DS18B20 channels and optional AD8232 are retained.
+ * One TMP117 over I2C and an AD8232 provide temperature and ECG.
  * No Pulse Express library, raw PPG, Wi-Fi, vendor app or cloud connection.
  * Supports Arduino-ESP32 2.x and 3.x BLE APIs; platformio.ini pins 2.0.17.
  */
@@ -8,7 +8,7 @@
 #include <esp_arduino_version.h>
 #include <BluetoothSerial.h>
 #include <esp_gap_bt_api.h>
-#include <OneWire.h>
+#include <Wire.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -25,36 +25,27 @@ struct OximeterSnapshot;
 #error "This sketch requires an original ESP32 with Bluetooth Classic SPP."
 #endif
 
-constexpr int PIN_DS18B20_SKIN_DATA = 25;
-constexpr int PIN_DS18B20_AMBIENT_DATA = 26;
-constexpr size_t DS18B20_MAX_SENSORS = 2;
-constexpr uint8_t DS18B20_FAMILY_CODE = 0x28;
-constexpr uint32_t DS18B20_SAMPLE_RATE_HZ = 1;
-constexpr uint32_t DS18B20_SAMPLE_PERIOD_MS = 1000;
-constexpr uint32_t DS18B20_CONVERSION_TIME_MS = 750;
+constexpr int PIN_TMP117_SDA = 21;
+constexpr int PIN_TMP117_SCL = 22;
+constexpr uint8_t TMP117_ADDRESS = 0x48;
+constexpr uint8_t TMP117_TEMP_RESULT = 0x00;
+constexpr uint8_t TMP117_CONFIG = 0x01;
+constexpr uint8_t TMP117_DEVICE_ID = 0x0F;
+constexpr uint16_t TMP117_DATA_READY = 0x2000;
+constexpr uint16_t TMP117_CONTINUOUS_1HZ = 0x0220;  // 1 s period, 8 averages
+constexpr uint32_t TMP117_POLL_MS = 100;
+constexpr uint32_t TMP117_RETRY_MS = 1000;
+constexpr uint32_t TMP117_READY_TIMEOUT_MS = 2000;
 
-constexpr int PIN_ECG_OUT = 34;
-constexpr int PIN_ECG_LO_PLUS = 35;
-constexpr int PIN_ECG_LO_MINUS = 32;
-constexpr bool AD8232_PRESENT = false;
+constexpr int PIN_ECG_OUT = 32;
+constexpr int PIN_ECG_LO_PLUS = 34;
+constexpr int PIN_ECG_LO_MINUS = 35;
+constexpr bool AD8232_PRESENT = true;
 
 constexpr uint32_t ECG_SAMPLE_RATE_HZ = 500;
 constexpr size_t ECG_SAMPLES_PER_PACKET = 50;
 
 BluetoothSerial SerialBT;
-
-OneWire ds18b20SkinBus(PIN_DS18B20_SKIN_DATA);
-OneWire ds18b20AmbientBus(PIN_DS18B20_AMBIENT_DATA);
-
-OneWire *const ds18b20Buses[DS18B20_MAX_SENSORS] = {
-  &ds18b20SkinBus,
-  &ds18b20AmbientBus
-};
-
-const char *const ds18b20Labels[DS18B20_MAX_SENSORS] = {
-  "skin",
-  "ambient"
-};
 
 uint32_t packetNumber = 0;
 int64_t epochOffsetUs = 0;
@@ -72,17 +63,9 @@ struct EcgChunk {
 QueueHandle_t ecgQueue = nullptr;
 volatile uint32_t droppedEcgChunks = 0;
 
-struct Ds18b20Sensor {
-  uint8_t address[8]{};
-  int16_t raw1Over16C = 0;
-  uint8_t resolutionBits = 0;
-  bool present = false;
-  bool valid = false;
-};
-
-Ds18b20Sensor temperatureSensors[DS18B20_MAX_SENSORS];
-bool temperatureConversionInProgress = false;
-uint32_t lastTemperatureConversionStartMs = 0;
+bool tmp117Configured = false;
+bool tmp117Valid = false;
+int16_t tmp117Raw = 0;
 uint64_t latestTemperatureMonotonicUs = 0;
 
 void updateConnectionState() {
@@ -140,201 +123,62 @@ void handleBluetoothCommands() {
   }
 }
 
-void appendRomAddress(String &json, const uint8_t *address) {
-  static constexpr char HEX_DIGITS[] = "0123456789ABCDEF";
-
-  for (size_t i = 0; i < 8; ++i) {
-    json += HEX_DIGITS[(address[i] >> 4) & 0x0F];
-    json += HEX_DIGITS[address[i] & 0x0F];
-  }
-}
-
-void printRomAddress(const uint8_t *address) {
-  for (size_t i = 0; i < 8; ++i) {
-    if (address[i] < 16) {
-      Serial.print('0');
-    }
-    Serial.print(address[i], HEX);
-  }
-}
-
-bool discoverDs18b20OnBus(
-  OneWire &bus,
-  Ds18b20Sensor &sensor,
-  const char *label,
-  int pin
-) {
-  uint8_t address[8];
-  sensor.present = false;
-  sensor.valid = false;
-  bus.reset_search();
-
-  while (bus.search(address)) {
-    if (OneWire::crc8(address, 7) != address[7]) {
-      Serial.println("Ignoring 1-Wire device with invalid ROM CRC");
-      continue;
-    }
-
-    if (address[0] != DS18B20_FAMILY_CODE) {
-      Serial.println("Ignoring non-DS18B20 1-Wire device");
-      continue;
-    }
-
-    memcpy(sensor.address, address, 8);
-    sensor.present = true;
-
-    Serial.print("DS18B20 ");
-    Serial.print(label);
-    Serial.print(" GPIO");
-    Serial.print(pin);
-    Serial.print(" ROM=");
-    printRomAddress(address);
-    Serial.println();
-
-    return true;
-  }
-
-  Serial.print("DS18B20 warning: no ");
-  Serial.print(label);
-  Serial.print(" sensor found on GPIO");
-  Serial.println(pin);
-
-  return false;
-}
-
-void discoverDs18b20Sensors() {
-  discoverDs18b20OnBus(
-    ds18b20SkinBus,
-    temperatureSensors[0],
-    "skin",
-    PIN_DS18B20_SKIN_DATA
-  );
-
-  discoverDs18b20OnBus(
-    ds18b20AmbientBus,
-    temperatureSensors[1],
-    "ambient",
-    PIN_DS18B20_AMBIENT_DATA
-  );
-}
-
-bool hasDs18b20Sensor() {
-  for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-    if (temperatureSensors[i].present) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool startDs18b20Conversion() {
-  if (!hasDs18b20Sensor()) {
+bool readTmp117Register(uint8_t reg, uint16_t &value) {
+  Wire.beginTransmission(TMP117_ADDRESS);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0 ||
+      Wire.requestFrom(TMP117_ADDRESS, static_cast<size_t>(2)) != 2) {
     return false;
   }
-
-  lastTemperatureConversionStartMs = millis();
-  bool started = false;
-
-  for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-    if (!temperatureSensors[i].present) {
-      continue;
-    }
-
-    OneWire &bus = *ds18b20Buses[i];
-
-    if (!bus.reset()) {
-      temperatureSensors[i].valid = false;
-      continue;
-    }
-
-    bus.select(temperatureSensors[i].address);
-    bus.write(0x44);
-    started = true;
-  }
-
-  temperatureConversionInProgress = started;
-  return started;
-}
-
-bool readDs18b20Raw(OneWire &bus, Ds18b20Sensor &sensor) {
-  uint8_t scratchpad[9];
-
-  if (!bus.reset()) {
-    return false;
-  }
-
-  bus.select(sensor.address);
-  bus.write(0xBE);
-
-  for (size_t i = 0; i < sizeof(scratchpad); ++i) {
-    scratchpad[i] = bus.read();
-  }
-
-  if (OneWire::crc8(scratchpad, 8) != scratchpad[8]) {
-    return false;
-  }
-
-  sensor.raw1Over16C = static_cast<int16_t>(
-    (static_cast<uint16_t>(scratchpad[1]) << 8) |
-    scratchpad[0]
-  );
-
-  sensor.resolutionBits =
-  9 + ((scratchpad[4] >> 5) & 0x03);
-
+  const uint16_t msb = Wire.read();
+  value = (msb << 8) | static_cast<uint8_t>(Wire.read());
   return true;
 }
 
-bool updateDs18b20Sampling() {
-  if (!hasDs18b20Sensor()) {
+bool configureTmp117() {
+  uint16_t id;
+  if (!readTmp117Register(TMP117_DEVICE_ID, id) || (id & 0x0FFF) != 0x0117) {
+    return false;
+  }
+  Wire.beginTransmission(TMP117_ADDRESS);
+  Wire.write(TMP117_CONFIG);
+  Wire.write(static_cast<uint8_t>(TMP117_CONTINUOUS_1HZ >> 8));
+  Wire.write(static_cast<uint8_t>(TMP117_CONTINUOUS_1HZ));
+  return Wire.endTransmission() == 0;
+}
+
+bool updateTmp117Sampling() {
+  static uint32_t lastPollMs = millis() - TMP117_RETRY_MS;
+  static uint32_t lastReadyMs = 0;
+  const uint32_t nowMs = millis();
+  const uint32_t interval = tmp117Configured ? TMP117_POLL_MS : TMP117_RETRY_MS;
+  if (nowMs - lastPollMs < interval) return false;
+  lastPollMs = nowMs;
+
+  if (!tmp117Configured && configureTmp117()) {
+    tmp117Configured = true;
+    lastReadyMs = nowMs;
     return false;
   }
 
-  const uint32_t nowMs = millis();
-
-  if (temperatureConversionInProgress) {
-    if (
-      static_cast<uint32_t>(
-        nowMs - lastTemperatureConversionStartMs
-      ) < DS18B20_CONVERSION_TIME_MS
-    ) {
-      return false;
+  uint16_t config;
+  uint16_t raw;
+  if (tmp117Configured && readTmp117Register(TMP117_CONFIG, config)) {
+    if (!(config & TMP117_DATA_READY)) {
+      if (nowMs - lastReadyMs < TMP117_READY_TIMEOUT_MS) return false;
+    } else if (readTmp117Register(TMP117_TEMP_RESULT, raw) && raw != 0x8000) {
+      tmp117Raw = static_cast<int16_t>(raw);
+      tmp117Valid = true;
+      lastReadyMs = nowMs;
+      latestTemperatureMonotonicUs = esp_timer_get_time();
+      return true;
     }
-
-    for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-      if (!temperatureSensors[i].present) {
-        continue;
-      }
-
-      temperatureSensors[i].valid =
-      readDs18b20Raw(
-        *ds18b20Buses[i],
-        temperatureSensors[i]
-      );
-
-      if (!temperatureSensors[i].valid) {
-        Serial.print("DS18B20 ");
-        Serial.print(ds18b20Labels[i]);
-        Serial.print(" read/CRC failure for ROM ");
-        printRomAddress(temperatureSensors[i].address);
-        Serial.println();
-      }
-    }
-
-    latestTemperatureMonotonicUs = esp_timer_get_time();
-    temperatureConversionInProgress = false;
-    return true;
   }
 
-  if (
-    static_cast<uint32_t>(
-      nowMs - lastTemperatureConversionStartMs
-    ) >= DS18B20_SAMPLE_PERIOD_MS
-  ) {
-    startDs18b20Conversion();
-  }
-
-  return false;
+  tmp117Configured = false;
+  tmp117Valid = false;
+  latestTemperatureMonotonicUs = esp_timer_get_time();
+  return true;
 }
 
 void ecgSamplerTask(void *) {
@@ -510,6 +354,11 @@ void printVitalsDebug() {
   if (!strcmp(status, "valid")) {
     Serial.printf(" HR=%u bpm SpO2=%u%%", sample.reading.pulse, sample.reading.spo2);
   }
+  if (tmp117Valid) {
+    Serial.printf(" | TMP117=%.3f C raw=%d", tmp117Raw / 128.0, tmp117Raw);
+  } else {
+    Serial.print(" | TMP117=waiting/unavailable");
+  }
   Serial.printf(" | BT=%s sync=%s ECG=%s\n", SerialBT.hasClient() ? "connected" : "disconnected",
                 clockSynced ? "yes" : "waiting", AD8232_PRESENT ? "enabled" : "disabled");
   debugStartMs = millis();
@@ -518,12 +367,11 @@ void printVitalsDebug() {
 bool sendVitalsJson(const EcgChunk *ecg, bool includeTemperature,
                     const OximeterSnapshot &sample, bool includeReading, uint64_t nowUs) {
   if (!SerialBT.hasClient() || !clockSynced) return false;
-  const bool hasTemperature = includeTemperature && hasDs18b20Sensor();
   const char *status = oximeterStatus(sample, nowUs);
   includeReading = includeReading && sample.connected && sample.receivedUs
       && nowUs - sample.receivedUs < CONTROL_D_STALE_US;
   const uint64_t firstMonotonicUs = ecg ? ecg->firstMonotonicUs
-      : hasTemperature ? latestTemperatureMonotonicUs
+      : includeTemperature ? latestTemperatureMonotonicUs
       : includeReading ? sample.receivedUs : nowUs;
   String json;
   json.reserve(1400);
@@ -532,7 +380,7 @@ bool sendVitalsJson(const EcgChunk *ecg, bool includeTemperature,
   json += ",\"first_sample_timestamp_us\":";
   appendUint64(json, synchronizedTimestamp(firstMonotonicUs));
   json += ",\"timestamp_clock\":\"unix_us\",\"timestamp_source\":\"";
-  json += ecg ? "ecg" : hasTemperature ? "ds18b20_conversion_complete"
+  json += ecg ? "ecg" : includeTemperature ? "tmp117_i2c_read"
       : includeReading ? "control_d_ble_receive" : "oximeter_status";
   json += "\",\"vitals_source\":\"control_d\",\"oximeter_connected\":";
   json += sample.connected ? "true" : "false";
@@ -557,106 +405,14 @@ bool sendVitalsJson(const EcgChunk *ecg, bool includeTemperature,
   }
   json += "],\"lead_off\":";
   json += ecg ? String(ecg->leadOff) : "null";
-  json += ",\"ds18b20_sample_rate_hz\":";
-  json += String(DS18B20_SAMPLE_RATE_HZ);
-
-  json += ",\"ds18b20_sample_timestamp_us\":";
-  if (hasTemperature) {
-    appendUint64(
-      json,
-      synchronizedTimestamp(
-        latestTemperatureMonotonicUs
-      )
-    );
-  } else {
-    json += "null";
+  if (includeTemperature) {
+    json += ",\"tmp117_sample_timestamp_us\":";
+    appendUint64(json, synchronizedTimestamp(latestTemperatureMonotonicUs));
+    json += ",\"tmp117_raw_1_128_c\":";
+    if (tmp117Valid) json += String(tmp117Raw); else json += "null";
+    json += ",\"tmp117_valid\":";
+    json += tmp117Valid ? "true" : "false";
   }
-
-  json += ",\"ds18b20_sensor_labels\":[";
-  if (hasTemperature) {
-    for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-      if (i != 0) {
-        json += ',';
-      }
-
-      json += '\"';
-      json += ds18b20Labels[i];
-      json += '\"';
-    }
-  }
-  json += ']';
-
-  json += ",\"ds18b20_rom_hex\":[";
-  if (hasTemperature) {
-    for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-      if (i != 0) {
-        json += ',';
-      }
-
-      if (temperatureSensors[i].present) {
-        json += '\"';
-        appendRomAddress(
-          json,
-          temperatureSensors[i].address
-        );
-        json += '\"';
-      } else {
-        json += "null";
-      }
-    }
-  }
-  json += ']';
-
-  json += ",\"ds18b20_raw_1_16_c\":[";
-  if (hasTemperature) {
-    for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-      if (i != 0) {
-        json += ',';
-      }
-
-      if (temperatureSensors[i].valid) {
-        json += String(
-          temperatureSensors[i].raw1Over16C
-        );
-      } else {
-        json += "null";
-      }
-    }
-  }
-  json += ']';
-
-  json += ",\"ds18b20_valid\":[";
-  if (hasTemperature) {
-    for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-      if (i != 0) {
-        json += ',';
-      }
-
-      json += temperatureSensors[i].valid
-      ? "true"
-      : "false";
-    }
-  }
-  json += ']';
-
-  json += ",\"ds18b20_resolution_bits\":[";
-  if (hasTemperature) {
-    for (size_t i = 0; i < DS18B20_MAX_SENSORS; ++i) {
-      if (i != 0) {
-        json += ',';
-      }
-
-      if (temperatureSensors[i].valid) {
-        json += String(
-          temperatureSensors[i].resolutionBits
-        );
-      } else {
-        json += "null";
-      }
-    }
-  }
-  json += ']';
-
 
   json += ",\"dropped_ecg_chunks\":";
   json += String(droppedEcgChunks);
@@ -681,8 +437,8 @@ void setup() {
     Serial.println("SPP pairing configuration failed");
     while (true) delay(1000);
   }
-  discoverDs18b20Sensors();
-  startDs18b20Conversion();
+  Wire.begin(PIN_TMP117_SDA, PIN_TMP117_SCL, 100000);
+  Wire.setTimeOut(25);
   if (AD8232_PRESENT) {
     analogReadResolution(12);
     analogSetPinAttenuation(PIN_ECG_OUT, ADC_11db);
@@ -708,7 +464,7 @@ void loop() {
   updateConnectionState();
   handleBluetoothCommands();
   printVitalsDebug();
-  const bool newTemperature = updateDs18b20Sampling();
+  const bool newTemperature = updateTmp117Sampling();
   OximeterSnapshot sample = copyOximeter();
   const uint64_t nowUs = esp_timer_get_time();
   if (AD8232_PRESENT) {

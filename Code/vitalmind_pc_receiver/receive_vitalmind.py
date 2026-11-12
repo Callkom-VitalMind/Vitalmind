@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import serial
 from processed_vitals import ProcessedVitals, validate_packet
+from vitals_processing import Tmp117Reading, parse_tmp117
 from usb_audio import add_audio_arguments, validate_audio_arguments, usb_audio_worker
 
 AUDIO_MAGIC = b"AUD2"
@@ -85,11 +86,12 @@ class TerminalDebug:
         temperature_raw: np.ndarray,
         temperature_valid: np.ndarray,
         temperature_labels: tuple[str, str] | None,
+        tmp117: Tmp117Reading | None = None,
     ) -> None:
         if not self.enabled:
             return
 
-        temperature_text = "DS18B20_samples=0"
+        temperature_text = "temperature_samples=0"
         if len(temperature_raw):
             labels = temperature_labels or ("skin", "ambient")
             values: list[str] = []
@@ -101,6 +103,10 @@ class TerminalDebug:
                 )
                 values.append(f"{label}_raw_1_16C={raw}")
             temperature_text = "DS18B20 " + " ".join(values)
+        if tmp117 is not None:
+            temperature_text = "TMP117 unavailable"
+            if tmp117.raw is not None:
+                temperature_text = f"TMP117 raw_1_128C={tmp117.raw} temp={tmp117.celsius:.3f} C"
 
         print(
             "[VITALS] "
@@ -180,6 +186,7 @@ class FiveSecondWindows:
                 "temperature": [],
                 "temperature_valid": [],
                 "temperature_timestamps": [],
+                "tmp117": [],
                 "vitals": [],
             }
         )
@@ -269,6 +276,15 @@ class FiveSecondWindows:
             self.progress["vitals"] = int(timestamp_us)
             self._flush_complete_locked()
 
+    def add_tmp117(self, reading: Tmp117Reading) -> None:
+        start = reading.timestamp_us // WINDOW_US * WINDOW_US
+        with self.lock:
+            if start < self.closed_through:
+                raise ValueError("Late TMP117 reading would overwrite a completed window")
+            self.windows[start]["tmp117"].append(reading)
+            self.progress["vitals"] = reading.timestamp_us
+            self._flush_complete_locked()
+
     def advance_vitals(self, timestamp_us: int) -> None:
         with self.lock:
             self.progress["vitals"] = int(timestamp_us)
@@ -329,6 +345,7 @@ class FiveSecondWindows:
             else np.empty(0, np.int64)
         )
         vital_rows = data["vitals"]
+        tmp117 = data["tmp117"]
 
         np.savez_compressed(
             self.output_dir / "windows" / f"window_{start}.npz",
@@ -353,6 +370,10 @@ class FiveSecondWindows:
             ds18b20_raw_1_16_c=temperature,
             ds18b20_valid=temperature_valid,
             ds18b20_timestamp_unix_us=temperature_timestamps,
+            tmp117_raw_1_128_c=np.array([r.raw if r.raw is not None else 0 for r in tmp117], dtype=np.int16),
+            tmp117_celsius=np.array([r.celsius if r.raw is not None else np.nan for r in tmp117], dtype=np.float32),
+            tmp117_valid=np.array([r.raw is not None for r in tmp117], dtype=np.bool_),
+            tmp117_timestamp_unix_us=np.array([r.timestamp_us for r in tmp117], dtype=np.int64),
             schema_version=np.int32(2),
             vitals_measurement_timestamp_us=np.array([r["timestamp_us"] for r in vital_rows], dtype=np.int64),
             heart_rate_bpm=np.array([np.nan if r["heart_rate_bpm"] is None else r["heart_rate_bpm"] for r in vital_rows], dtype=np.float32),
@@ -367,7 +388,7 @@ class FiveSecondWindows:
         )
         print(
             f"Saved window {start}: audio={len(audio)}, ECG={len(ecg)}, "
-            f"DS18B20={len(temperature)}, vitals={len(vital_rows)}"
+            f"TMP117={len(tmp117)}, DS18B20={len(temperature)}, vitals={len(vital_rows)}"
         )
 
     def flush_all(self) -> None:
@@ -712,6 +733,7 @@ def vitals_worker(
 
             try:
                 validate_packet(packet)
+                tmp117 = parse_tmp117(packet)
                 packet_no = int(packet["packet_number"])
                 first_us = int(packet["first_sample_timestamp_us"])
                 ecg = np.asarray(packet.get("ecg_samples", []), dtype=np.uint16)
@@ -763,17 +785,21 @@ def vitals_worker(
                     temperature_rom_hex,
                 )
                 added_regular_samples = True
+            if tmp117 is not None:
+                windows.add_tmp117(tmp117)
+                added_regular_samples = True
             if not added_regular_samples:
                 windows.advance_vitals(first_us)
 
             if live is not None:
-                live.vitals(packet, ecg, temperature_raw, temperature_valid, temperature_labels)
+                live.vitals(packet, ecg, temperature_raw, temperature_valid, temperature_labels, tmp117)
             debug.record_vitals(
                 packet,
                 len(ecg),
                 temperature_raw[0] if len(temperature_raw) else np.empty(0, np.int16),
                 temperature_valid[0] if len(temperature_valid) else np.empty(0, np.bool_),
                 temperature_labels,
+                tmp117,
             )
 
 

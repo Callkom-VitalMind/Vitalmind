@@ -1,5 +1,7 @@
 # Control D update validation
 
+These results describe the earlier Control D build with DS18B20 sensors.
+
 Date: 2026-10-29
 
 - ESP32 firmware: compiled and linked successfully with PlatformIO espressif32 6.10.0 / Arduino-ESP32 2.0.17 and OneWire 2.3.8.

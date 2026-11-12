@@ -1,8 +1,8 @@
 # VitalMind Jetson: USB microphone + camera + Control D vitals
 
 Audio now comes directly from a mini USB microphone plugged into Jetson. The
-biosignal ESP32 still provides schema-v2 Control D HR/SpO2, temperatures and optional
-ECG through Bluetooth SPP. Follow [USB_MICROPHONE.md](USB_MICROPHONE.md) for the full
+biosignal ESP32 still provides schema-v2 Control D HR/SpO2, one TMP117 temperature reading and
+AD8232 ECG through Bluetooth SPP. Follow [USB_MICROPHONE.md](USB_MICROPHONE.md) for the full
 microphone test, recording formats, timing limits and troubleshooting.
 
 ## 1. Install and identify the USB microphone
