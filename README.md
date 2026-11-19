@@ -91,3 +91,7 @@ Before submission, confirm that the repository contains:
 ---
 
 This starter repository is intended to help teams maintain consistency, professionalism, and evaluation readiness throughout the project lifecycle.
+
+## 19 November AI and Jetson handoff
+
+See [the teammate handoff](docs/VitalMind_Team_Handoff_2026-11-19.md) for integrated source, check commands, model and dataset configuration, and exact next steps. [Sanitized experiment results](docs/verification/EXPERIMENT_RESULTS_2026-11-16.md) summarize the isolated Jetson work. The USB clock change under `staging/` is a review-only patch; the repository firmware was not changed.

@@ -11,6 +11,7 @@ import csv
 import json
 import os
 import struct
+import tempfile
 import threading
 import time
 import wave
@@ -29,6 +30,8 @@ AUDIO_MAGIC = b"AUD2"
 AUDIO_HEADER = struct.Struct("<IBBBBBBHIQIHH")
 AUDIO_SENSOR_TYPE = 1
 WINDOW_US = 5_000_000
+REORDER_US = 3_000_000
+MAX_PENDING_WINDOWS = 12
 
 
 class ClockSyncError(RuntimeError):
@@ -200,6 +203,8 @@ class FiveSecondWindows:
         self.temperature_rom_hex: tuple[str | None, str | None] = (None, None)
         self.closed_through = -1
         self.lock = threading.Lock()
+        self.late_dropped = dict(audio=0, ecg=0, temperature=0, tmp117=0, vitals=0)
+        self.windows_written = dict(watermark=0, pending_limit=0, shutdown=0)
         self.audio_metadata = dict(source="esp32_bluetooth", channels=2,
                                    capture_sample_bits=24, timing_basis="esp32_clock_sync")
 
@@ -207,6 +212,22 @@ class FiveSecondWindows:
         with self.lock:
             self.audio_metadata = dict(metadata)
             self.sample_rates["audio"] = int(metadata["sample_rate_hz"])
+
+    def status(self) -> dict:
+        with self.lock:
+            return dict(pending_windows=len(self.windows), max_pending_windows=MAX_PENDING_WINDOWS,
+                        late_dropped=dict(self.late_dropped), windows_written=dict(self.windows_written))
+
+    def _is_late(self, kind: str, start: int, count: int = 1) -> bool:
+        if start >= self.closed_through:
+            return False
+        self.late_dropped[kind] += count
+        return True
+
+    def _advance_locked(self, stream: str, timestamp_us: int) -> None:
+        previous = self.progress[stream]
+        self.progress[stream] = timestamp_us if previous is None else max(previous, timestamp_us)
+        self._flush_complete_locked()
 
     def add_regular_samples(
         self,
@@ -228,25 +249,25 @@ class FiveSecondWindows:
         window_starts = timestamps // WINDOW_US * WINDOW_US
 
         with self.lock:
-            self.sample_rates[kind] = int(rate_hz)
             for start in np.unique(window_starts):
                 mask = window_starts == start
+                if self._is_late(kind, int(start), int(np.count_nonzero(mask))):
+                    continue
+                self.sample_rates[kind] = int(rate_hz)
                 self.windows[int(start)][kind].append(values[mask].copy())
                 self.windows[int(start)][f"{kind}_timestamps"].append(
                     timestamps[mask].copy()
                 )
-            self.progress["audio" if kind == "audio" else "vitals"] = int(
-                timestamps[-1]
-            )
-            self._flush_complete_locked()
+            self._advance_locked("audio" if kind == "audio" else "vitals", int(timestamps[-1]))
 
     def add_vital_reading(self, reading: dict) -> None:
         timestamp_us = reading["timestamp_us"]
         start = timestamp_us // WINDOW_US * WINDOW_US
         with self.lock:
-            if start < self.closed_through:
-                raise ValueError("Late reading would overwrite a completed window")
+            if self._is_late("vitals", start):
+                return
             self.windows[start]["vitals"].append(dict(reading))
+            self._bound_pending_locked()
 
     def add_temperature_sample(
         self,
@@ -265,6 +286,8 @@ class FiveSecondWindows:
 
         start = timestamp_us // WINDOW_US * WINDOW_US
         with self.lock:
+            if self._is_late("temperature", start):
+                return
             self.sample_rates["temperature"] = int(rate_hz)
             self.temperature_labels = labels
             self.temperature_rom_hex = rom_hex
@@ -273,22 +296,19 @@ class FiveSecondWindows:
             self.windows[start]["temperature_timestamps"].append(
                 np.array([timestamp_us], dtype=np.int64)
             )
-            self.progress["vitals"] = int(timestamp_us)
-            self._flush_complete_locked()
+            self._advance_locked("vitals", int(timestamp_us))
 
     def add_tmp117(self, reading: Tmp117Reading) -> None:
         start = reading.timestamp_us // WINDOW_US * WINDOW_US
         with self.lock:
-            if start < self.closed_through:
-                raise ValueError("Late TMP117 reading would overwrite a completed window")
+            if self._is_late("tmp117", start):
+                return
             self.windows[start]["tmp117"].append(reading)
-            self.progress["vitals"] = reading.timestamp_us
-            self._flush_complete_locked()
+            self._advance_locked("vitals", reading.timestamp_us)
 
     def advance_vitals(self, timestamp_us: int) -> None:
         with self.lock:
-            self.progress["vitals"] = int(timestamp_us)
-            self._flush_complete_locked()
+            self._advance_locked("vitals", int(timestamp_us))
 
     def _flush_complete_locked(self) -> None:
         required_progress = [
@@ -299,16 +319,20 @@ class FiveSecondWindows:
             )
             if required
         ]
-        if not required_progress or any(value is None for value in required_progress):
-            return
-        watermark = min(required_progress) - 3_000_000
-        for start in sorted(list(self.windows)):
-            if start + WINDOW_US <= watermark:
-                self._write_locked(start)
+        if required_progress and all(value is not None for value in required_progress):
+            watermark = min(required_progress) - REORDER_US
+            for start in sorted(self.windows):
+                if start + WINDOW_US <= watermark:
+                    self._write_locked(start, "watermark")
+        self._bound_pending_locked()
 
-    def _write_locked(self, start: int) -> None:
-        data = self.windows.pop(start)
-        self.closed_through = max(self.closed_through, start + WINDOW_US)
+    def _bound_pending_locked(self) -> None:
+        # A stalled or missing required stream cannot grow pending memory forever.
+        while len(self.windows) > MAX_PENDING_WINDOWS:
+            self._write_locked(min(self.windows), "pending_limit")
+
+    def _write_locked(self, start: int, reason: str) -> None:
+        data = self.windows[start]
         audio = (
             np.concatenate(data["audio"], axis=0)
             if data["audio"]
@@ -347,10 +371,12 @@ class FiveSecondWindows:
         vital_rows = data["vitals"]
         tmp117 = data["tmp117"]
 
-        np.savez_compressed(
-            self.output_dir / "windows" / f"window_{start}.npz",
+        arrays = dict(
             window_start_unix_us=np.int64(start),
             window_end_unix_us=np.int64(start + WINDOW_US),
+            capture_session_id=np.asarray(self.output_dir.name),
+            window_close_reason=np.asarray(reason),
+            window_watermark_finalized=np.bool_(reason == "watermark"),
             audio_sample_rate_hz=np.int32(self.sample_rates["audio"]),
             audio_int24_in_int32=audio,
             audio_channels=np.int32(self.audio_metadata["channels"]),
@@ -386,6 +412,21 @@ class FiveSecondWindows:
             vitals_timing_basis=np.asarray([r["timing_basis"] for r in vital_rows], dtype="U24"),
             **({"audio_stereo_int24_in_int32": audio} if self.audio_metadata["channels"] == 2 else {}),
         )
+        target = self.output_dir / "windows" / f"window_{start}.npz"
+        if target.exists():
+            raise FileExistsError(f"Refusing to overwrite completed recording: {target}")
+        # The replay reader should see a full archive or no archive.
+        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".window_", delete=False) as temp:
+            temporary = Path(temp.name)
+            try:
+                np.savez_compressed(temp, **arrays)
+                temp.close()
+                os.replace(temporary, target)
+            finally:
+                temporary.unlink(missing_ok=True)
+        self.windows.pop(start)
+        self.closed_through = max(self.closed_through, start + WINDOW_US)
+        self.windows_written[reason] += 1
         print(
             f"Saved window {start}: audio={len(audio)}, ECG={len(ecg)}, "
             f"TMP117={len(tmp117)}, DS18B20={len(temperature)}, vitals={len(vital_rows)}"
@@ -394,7 +435,7 @@ class FiveSecondWindows:
     def flush_all(self) -> None:
         with self.lock:
             for start in sorted(list(self.windows)):
-                self._write_locked(start)
+                self._write_locked(start, "shutdown")
 
 
 def read_exact(port: serial.Serial, size: int, stop: threading.Event) -> bytes | None:

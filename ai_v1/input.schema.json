@@ -1,0 +1,1125 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "end_time_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "end_time_utc",
+        "duration_s"
+      ],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "age_years": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "symptoms": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "known_conditions": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "on_supplemental_oxygen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "age_years",
+        "symptoms",
+        "known_conditions",
+        "on_supplemental_oxygen",
+        "source"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "age_years": {
+                    "not": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "symptoms": {
+                    "not": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "known_conditions": {
+                    "not": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "on_supplemental_oxygen": {
+                    "not": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "measurements": {
+      "type": "object",
+      "properties": {
+        "spo2": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "unit": {
+              "const": "percent"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "enum": [
+                "present",
+                "missing",
+                "stale",
+                "invalid"
+              ]
+            },
+            "quality": {
+              "enum": [
+                "not_assessed",
+                "acceptable",
+                "poor"
+              ]
+            },
+            "age_s": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "required": [
+            "value",
+            "unit",
+            "source",
+            "status",
+            "quality",
+            "age_s"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "present"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  },
+                  "age_s": {
+                    "type": "number"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "value": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "pulse_rate": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "unit": {
+              "const": "bpm"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "enum": [
+                "present",
+                "missing",
+                "stale",
+                "invalid"
+              ]
+            },
+            "quality": {
+              "enum": [
+                "not_assessed",
+                "acceptable",
+                "poor"
+              ]
+            },
+            "age_s": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "required": [
+            "value",
+            "unit",
+            "source",
+            "status",
+            "quality",
+            "age_s"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "present"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  },
+                  "age_s": {
+                    "type": "number"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "value": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "skin_temperature": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "unit": {
+              "const": "degC"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "enum": [
+                "present",
+                "missing",
+                "stale",
+                "invalid"
+              ]
+            },
+            "quality": {
+              "enum": [
+                "not_assessed",
+                "acceptable",
+                "poor"
+              ]
+            },
+            "age_s": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "site": {
+              "const": "forearm_skin"
+            }
+          },
+          "required": [
+            "value",
+            "unit",
+            "source",
+            "status",
+            "quality",
+            "age_s",
+            "site"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "present"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  },
+                  "age_s": {
+                    "type": "number"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "value": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "spo2",
+        "pulse_rate",
+        "skin_temperature"
+      ],
+      "additionalProperties": false
+    },
+    "signals": {
+      "type": "object",
+      "properties": {
+        "ecg": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "quality": {
+              "enum": [
+                "not_assessed",
+                "acceptable",
+                "poor"
+              ]
+            },
+            "sample_rate_hz": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0
+            },
+            "coverage_fraction": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "processing_status": {
+              "enum": [
+                "not_run",
+                "processed",
+                "insufficient_signal"
+              ]
+            },
+            "processor_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "features": {
+              "type": "object",
+              "properties": {
+                "heart_rate_bpm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "detected_beats": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "heart_rate_bpm",
+                "detected_beats"
+              ],
+              "additionalProperties": false
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "leads_off": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "source",
+            "available",
+            "quality",
+            "sample_rate_hz",
+            "coverage_fraction",
+            "processing_status",
+            "processor_id",
+            "features",
+            "findings",
+            "leads_off"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "available": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "findings": {
+                    "maxItems": 0
+                  },
+                  "features": {
+                    "properties": {
+                      "heart_rate_bpm": {
+                        "type": "null"
+                      },
+                      "detected_beats": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "sample_rate_hz": {
+                    "type": "null"
+                  },
+                  "coverage_fraction": {
+                    "type": "null"
+                  },
+                  "processing_status": {
+                    "const": "not_run"
+                  },
+                  "processor_id": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "processing_status": {
+                    "const": "processed"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  },
+                  "processor_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "findings": {
+                    "maxItems": 0
+                  },
+                  "features": {
+                    "properties": {
+                      "heart_rate_bpm": {
+                        "type": "null"
+                      },
+                      "detected_beats": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "ppg": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "quality": {
+              "enum": [
+                "not_assessed",
+                "acceptable",
+                "poor"
+              ]
+            },
+            "sample_rate_hz": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0
+            },
+            "coverage_fraction": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "processing_status": {
+              "enum": [
+                "not_run",
+                "processed",
+                "insufficient_signal"
+              ]
+            },
+            "processor_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "features": {
+              "type": "object",
+              "properties": {
+                "pulse_rate_bpm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "pulse_rate_bpm"
+              ],
+              "additionalProperties": false
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "source",
+            "available",
+            "quality",
+            "sample_rate_hz",
+            "coverage_fraction",
+            "processing_status",
+            "processor_id",
+            "features",
+            "findings"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "available": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "findings": {
+                    "maxItems": 0
+                  },
+                  "features": {
+                    "properties": {
+                      "pulse_rate_bpm": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "sample_rate_hz": {
+                    "type": "null"
+                  },
+                  "coverage_fraction": {
+                    "type": "null"
+                  },
+                  "processing_status": {
+                    "const": "not_run"
+                  },
+                  "processor_id": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "processing_status": {
+                    "const": "processed"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  },
+                  "processor_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "findings": {
+                    "maxItems": 0
+                  },
+                  "features": {
+                    "properties": {
+                      "pulse_rate_bpm": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "audio": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "quality": {
+              "enum": [
+                "not_assessed",
+                "acceptable",
+                "poor"
+              ]
+            },
+            "sample_rate_hz": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0
+            },
+            "coverage_fraction": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "processing_status": {
+              "enum": [
+                "not_run",
+                "processed",
+                "insufficient_signal"
+              ]
+            },
+            "processor_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "features": {
+              "type": "object",
+              "properties": {
+                "cough_event_count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "cough_event_count"
+              ],
+              "additionalProperties": false
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "channels": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            }
+          },
+          "required": [
+            "source",
+            "available",
+            "quality",
+            "sample_rate_hz",
+            "coverage_fraction",
+            "processing_status",
+            "processor_id",
+            "features",
+            "findings",
+            "channels"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "available": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "findings": {
+                    "maxItems": 0
+                  },
+                  "features": {
+                    "properties": {
+                      "cough_event_count": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "sample_rate_hz": {
+                    "type": "null"
+                  },
+                  "coverage_fraction": {
+                    "type": "null"
+                  },
+                  "processing_status": {
+                    "const": "not_run"
+                  },
+                  "processor_id": {
+                    "type": "null"
+                  },
+                  "channels": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "processing_status": {
+                    "const": "processed"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  },
+                  "processor_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "findings": {
+                    "maxItems": 0
+                  },
+                  "features": {
+                    "properties": {
+                      "cough_event_count": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "camera": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "quality": {
+              "enum": [
+                "not_assessed",
+                "acceptable",
+                "poor"
+              ]
+            },
+            "frames_available": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "processing_status": {
+              "const": "not_run"
+            }
+          },
+          "required": [
+            "source",
+            "available",
+            "quality",
+            "frames_available",
+            "processing_status"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "available": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "frames_available": {
+                    "enum": [
+                      null,
+                      0
+                    ]
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "frames_available": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "ecg",
+        "ppg",
+        "audio",
+        "camera"
+      ],
+      "additionalProperties": false
+    },
+    "history": {
+      "type": "object",
+      "properties": {
+        "available_duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trends": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "enum": [
+                  "spo2",
+                  "pulse_rate",
+                  "skin_temperature"
+                ]
+              },
+              "start_time_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "first_value": {
+                "type": "number"
+              },
+              "last_value": {
+                "type": "number"
+              },
+              "delta": {
+                "type": "number"
+              },
+              "unit": {
+                "enum": [
+                  "percentage_points",
+                  "bpm",
+                  "degC"
+                ]
+              },
+              "points_used": {
+                "type": "integer",
+                "minimum": 2
+              },
+              "method": {
+                "const": "last_minus_first"
+              }
+            },
+            "required": [
+              "metric",
+              "start_time_utc",
+              "end_time_utc",
+              "first_value",
+              "last_value",
+              "delta",
+              "unit",
+              "points_used",
+              "method"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "metric": {
+                      "const": "spo2"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "unit": {
+                      "const": "percentage_points"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "metric": {
+                      "const": "pulse_rate"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "unit": {
+                      "const": "bpm"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "metric": {
+                      "const": "skin_temperature"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "unit": {
+                      "const": "degC"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "available_duration_s",
+        "trends"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "available_duration_s": {
+                "const": 0
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "trends": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "window",
+    "context",
+    "measurements",
+    "signals",
+    "history"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VitalMind model-input contract v1.0",
+  "description": "Engineering contract; no clinical performance is implied."
+}

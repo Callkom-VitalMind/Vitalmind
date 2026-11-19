@@ -11,6 +11,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 import numpy as np
 from audio_preview import AudioPreview, make_wav
+from voice_chat import VoiceChat
 from camera_preview import CameraPreview
 from vitals_processing import Tmp117Reading, temperature_celsius
 from processed_vitals import ProcessedVitals
@@ -20,6 +21,7 @@ from usb_audio import add_audio_arguments, validate_audio_arguments, usb_audio_w
 class LiveState:
     def __init__(self, demo=False, audio=False, vitals=False):
         self.lock = threading.Lock()
+        self.voice = VoiceChat(Path(__file__).resolve().parents[2], context_provider=self.chat_context)
         self.demo, self.session = demo, None
         self.errors = []
         self.nodes = {name: dict(enabled=enabled or demo, packets=0, gaps=0,
@@ -33,9 +35,45 @@ class LiveState:
         self.audio_levels = None
         self.audio_metadata = dict(source="esp32_bluetooth", channels=2)
 
+    def chat_context(self):
+        with self.lock:
+            observation=self.oximeter.snapshot()
+            now_us=time.time_ns()//1000
+            stamp=observation.get("timestamp_us")
+            age=observation.get("age_s")
+            fresh=(observation.get("status")=="valid" and observation.get("connected") is True
+                and isinstance(stamp,int) and 0 <= (now_us-stamp)/1e6 < 3
+                and isinstance(age,(int,float)) and 0 <= age < 3 and not self.errors)
+            hr,spo2=observation.get("heart_rate_bpm"),observation.get("spo2_percent")
+            fresh=fresh and all(isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x)
+                and low <= x <= high for x,low,high in ((hr,1,254),(spo2,1,100)))
+            status="valid" if fresh else ("acquisition_error" if self.errors else observation.get("status","missing"))
+            if status=="valid" and not fresh:status="stale"
+            return dict(status=status,source="control_d_oximeter",timing_basis="esp32_ble_receive",
+                attached_at_unix_us=now_us,measurement_timestamp_us=stamp,age_s_at_send=age,
+                reading_id=observation.get("reading_id"),freshness_limit_s=3,
+                heart_rate_bpm=hr if fresh else None,spo2_percent=spo2 if fresh else None,
+                quality="not_assessed",interpretation_context="Age, activity and symptoms not established")
+
     def configure_audio(self, metadata):
         with self.lock:
             self.audio_metadata = dict(metadata)
+
+    def sensor_failed(self, node, error):
+        with self.lock:
+            self.errors.append(f"{node}: {error}")
+            self.nodes[node]["last"] = None
+            self.nodes[node]["rate_history"].clear()
+            if node == "audio":
+                self.audio_preview = AudioPreview(5)
+                self.audio_levels = None
+                self.traces["left"].clear()
+                self.traces["right"].clear()
+            else:
+                self.oximeter = ProcessedVitals()
+                self.temperatures.clear()
+                self.lead_off = None
+                self.traces["ecg"].clear()
 
     def _packet(self, node, number, timestamp_us, frames=0, rate=None):
         now = time.monotonic()
@@ -62,6 +100,7 @@ class LiveState:
         samples = np.asarray(samples, dtype=np.int32)
         if len(samples) == 0 or rate <= 0:
             return
+        self.voice.feed(rate, samples)
         with self.lock:
             last_us = first_us + int((len(samples)-1) * 1_000_000 / rate)
             self._packet("audio", number, last_us, len(samples), rate)
@@ -75,7 +114,7 @@ class LiveState:
                 for channel, name in enumerate(("left", "right")[:samples.shape[1]]):
                     self.traces[name].append([stamp, int(samples[i][channel])])
 
-    def vitals(self, packet, ecg, temperature, valid, labels, tmp117=None):
+    def vitals(self, packet, ecg, temperature, valid, labels, tmp117: Tmp117Reading | None = None):
         with self.lock:
             reading = self.oximeter.update(packet)
             stamp = packet["first_sample_timestamp_us"]
@@ -95,12 +134,9 @@ class LiveState:
                 for i, label in enumerate(labels):
                     self.temperatures[label] = dict(value=temperature_celsius(temperature[0][i], label, valid[0][i]),
                         timestamp_us=int(packet["ds18b20_sample_timestamp_us"]), received=time.monotonic())
-
             if tmp117 is not None:
-                self.temperatures["tmp117"] = dict(
-                    value=tmp117.celsius, timestamp_us=tmp117.timestamp_us,
-                    received=time.monotonic(),
-                )
+                self.temperatures["tmp117"] = dict(value=tmp117.celsius,
+                    timestamp_us=tmp117.timestamp_us, received=time.monotonic())
 
     def snapshot(self):
         with self.lock:
@@ -119,7 +155,7 @@ class LiveState:
                     sample_age_s=None if v["last_timestamp_us"] is None else round((epoch_us-v["last_timestamp_us"])/1e6, 3))
             rate, end, chunks = self.audio_preview.snapshot()
             duration = 0 if not chunks else sum(len(samples) for _, samples in chunks)/rate
-            return dict(demo=self.demo, session=self.session, errors=list(self.errors), nodes=nodes,
+            return dict(demo=self.demo, session=self.session, errors=list(self.errors), nodes=nodes, voice=self.voice.snapshot(),
                 traces={name:list(points) for name, points in self.traces.items()},
                 temperatures={name:dict(value=v["value"], age_s=round(now-v["received"],2), timestamp_us=v["timestamp_us"])
                               for name,v in self.temperatures.items()}, lead_off=self.lead_off,
@@ -138,14 +174,145 @@ class LiveState:
 
 
 class PreviewWindows:
-    """Receiver sink for memory-only preview mode."""
-    def configure_audio(self, *args): pass
-    def add_regular_samples(self, *args): pass
-    def add_vital_reading(self, *args): pass
-    def add_temperature_sample(self, *args): pass
-    def add_tmp117(self, *args): pass
-    def advance_vitals(self, *args): pass
-    def flush_all(self): pass
+    """Bounded, memory-only five-second summaries for the next review-pipeline step."""
+    WINDOW_US = 5_000_000
+    MAX_WINDOWS = 12
+    GRACE_US = 3_000_000
+    MAX_READINGS = 256
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.windows = {}
+        self.audio_rate = None
+        self.audio_channels = None
+        self.session_id = datetime.now(timezone.utc).strftime("session_%Y%m%dT%H%M%S%fZ")
+        self.late_dropped = 0
+
+    def _row(self, start):
+        return self.windows.setdefault(start, {
+            "window_start_unix_us": int(start),
+            "window_end_unix_us": int(start + self.WINDOW_US),
+            "audio": {"sample_count": 0, "sum_squares": 0.0, "peak_abs": 0, "clipped_samples": 0},
+            "vitals_readings": [],
+        })
+
+    def _trim(self):
+        for start in sorted(self.windows)[:-self.MAX_WINDOWS]:
+            del self.windows[start]
+
+    def configure_audio(self, metadata):
+        with self.lock:
+            self.audio_rate = int(metadata["sample_rate_hz"])
+            self.audio_channels = int(metadata["channels"])
+
+    def add_regular_samples(self, kind, first_us, rate_hz, values):
+        if kind != "audio" or not len(values) or rate_hz <= 0:
+            return
+        values = np.asarray(values)
+        timestamps = int(first_us) + np.arange(len(values), dtype=np.int64) * 1_000_000 // int(rate_hz)
+        starts = timestamps // self.WINDOW_US * self.WINDOW_US
+        with self.lock:
+            self.audio_rate = int(rate_hz)
+            self.audio_channels = 1 if values.ndim == 1 else int(values.shape[1])
+            for start in np.unique(starts):
+                if int(start) + self.WINDOW_US + self.GRACE_US <= time.time_ns() // 1000:
+                    self.late_dropped += 1
+                    continue
+                chunk = values[starts == start].astype(np.float64, copy=False)
+                flat = np.abs(chunk).reshape(-1)
+                audio = self._row(int(start))["audio"]
+                audio["sample_count"] += int(len(chunk))
+                audio["sum_squares"] += float(np.square(chunk).sum())
+                audio["peak_abs"] = max(audio["peak_abs"], int(flat.max(initial=0)))
+                audio["clipped_samples"] += int(np.count_nonzero(flat >= 2_147_000_000))
+            self._trim()
+
+    def add_vital_reading(self, reading):
+        timestamp = int(reading["timestamp_us"])
+        start = timestamp // self.WINDOW_US * self.WINDOW_US
+        item = {key: reading.get(key) for key in (
+            "timestamp_us", "heart_rate_bpm", "spo2_percent", "valid", "status", "source", "reading_id", "timing_basis"
+        )}
+        with self.lock:
+            if start + self.WINDOW_US + self.GRACE_US <= time.time_ns() // 1000:
+                self.late_dropped += 1
+                return
+            rows = self._row(start)["vitals_readings"]
+            if any((r["source"], r["reading_id"], r["timestamp_us"]) == (item["source"], item["reading_id"], item["timestamp_us"]) for r in rows):
+                return
+            if len(rows) < self.MAX_READINGS:
+                rows.append(item)
+            self._trim()
+
+    def add_temperature_sample(self, *args):
+        return None
+
+    def add_tmp117(self, *args):
+        return None
+
+    def advance_vitals(self, *args):
+        return None
+
+    def snapshot(self):
+        with self.lock:
+            result = []
+            now_us = time.time_ns() // 1000
+            for start in sorted(self.windows):
+                row = self.windows[start]
+                audio = dict(row["audio"])
+                count = audio["sample_count"] * max(1, self.audio_channels or 1)
+                audio["rms"] = round((audio["sum_squares"] / count) ** 0.5, 3) if count else None
+                audio.pop("sum_squares")
+                audio["sample_rate_hz"] = self.audio_rate
+                audio["channels"] = self.audio_channels
+                readings = list(row["vitals_readings"])
+                valid = [r for r in readings if r.get("valid") and r.get("status") == "valid"]
+                result.append({
+                    "schema_version": 1,
+                    "session_id": self.session_id,
+                    "arrival_grace_us": self.GRACE_US,
+                    "late_chunks_dropped_session": self.late_dropped,
+                    "window_id": f"unix_us:{start}",
+                    "window_start_unix_us": row["window_start_unix_us"],
+                    "window_end_unix_us": row["window_end_unix_us"],
+                    "time_basis": "unix_us",
+                    "alignment": "epoch_aligned_5s; ESP32 host-midpoint PING/PONG clock sync",
+                    "cross_stream_precision_validated": False,
+                    "complete": row["window_end_unix_us"] + self.GRACE_US <= now_us,
+                    "audio": audio,
+                    "vitals": {
+                        "reading_count": len(readings),
+                        "readings": sorted(readings, key=lambda r: r["timestamp_us"]),
+                        "overflow": len(readings) >= self.MAX_READINGS,
+                        "latest": readings[-1] if readings else None,
+                    },
+                    "quality_flags": (["audio_missing"] if not audio["sample_count"] else [])
+                        + (["vitals_missing"] if not readings else [])
+                        + (["vitals_invalid"] if readings and not valid else [])
+                        + (["audio_clipping"] if audio["clipped_samples"] else []),
+                })
+                result[-1]["model_review_eligible"] = (
+                    result[-1]["complete"] and not result[-1]["quality_flags"]
+                )
+            return result
+
+    def flush_all(self):
+        return None
+
+
+class RecordingSummary:
+    """Fan out receiver callbacks; expose the same review API in record mode."""
+    def __init__(self, summary, recorder):
+        self.summary, self.recorder = summary, recorder
+    def snapshot(self):
+        return self.summary.snapshot()
+    def __getattr__(self, name):
+        if name not in {"configure_audio", "add_regular_samples", "add_vital_reading", "add_temperature_sample", "add_tmp117", "advance_vitals", "flush_all"}:
+            raise AttributeError(name)
+        def call(*args, **kwargs):
+            getattr(self.summary, name)(*args, **kwargs)
+            return getattr(self.recorder, name)(*args, **kwargs)
+        return call
 
 
 def demo_worker(state, stop):
@@ -160,14 +327,22 @@ def demo_worker(state, stop):
             first_sample_timestamp_us=first, timestamp_clock="unix_us", vitals_source="control_d",
             oximeter_connected=True, oximeter_status="valid", oximeter_reading_id=number+1,
             heart_rate_bpm=72, spo2_percent=98, spo2_confidence_percent=None,
-            vitals_measurement_timestamp_us=first, lead_off=None)
-        temperature = Tmp117Reading(first, 4320) if number % 10 == 0 else None
-        state.vitals(packet, [], [], [], None, temperature)
+            vitals_measurement_timestamp_us=first, ds18b20_sample_timestamp_us=first, lead_off=None)
+        state.vitals(packet, [], [[536, 400]], [[True, True]], ("skin","ambient"))
         number += 1
         stop.wait(0.1)
 
 
-def handler_for(state, camera, page):
+def run_sensor(node, state, worker, *args, **kwargs):
+    """Keep the other sensor running when one acquisition worker fails."""
+    try:
+        worker(*args, **kwargs)
+    except Exception as error:
+        state.sensor_failed(node, error)
+        print(f"{node} receiver stopped: {error}", flush=True)
+
+
+def handler_for(state, camera, page, windows=None):
     class Handler(BaseHTTPRequestHandler):
         def respond(self, status, data, kind, headers=None):
             self.send_response(status)
@@ -179,12 +354,42 @@ def handler_for(state, camera, page):
             try: self.wfile.write(data)
             except (BrokenPipeError, ConnectionResetError): pass
 
+        def do_POST(self):
+            if urlparse(self.path).path not in {"/api/voice/start", "/api/voice/stop", "/api/voice/ask", "/api/voice/clear"}:
+                self.respond(404, b"Not found", "text/plain");return
+            origin=self.headers.get("Origin")
+            if origin and urlparse(origin).netloc != self.headers.get("Host"):
+                self.respond(403,b"Cross-origin request rejected","text/plain");return
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if not 0 < length <= 8192 or self.headers.get("Content-Type","").split(";")[0] != "application/json":
+                    raise ValueError("Expected a bounded JSON request")
+                body=json.loads(self.rfile.read(length))
+                if not isinstance(body,dict):raise ValueError("Expected a JSON object")
+                action=urlparse(self.path).path.rsplit("/",1)[1]
+                if action=="start":state.voice.start()
+                elif action=="stop":state.voice.stop()
+                elif action=="clear":state.voice.clear()
+                elif action=="ask":state.voice.ask(body.get("text"))
+                data=state.voice.snapshot()
+                self.respond(200,json.dumps(data,allow_nan=False).encode(),"application/json")
+            except (ValueError,TypeError) as error:
+                self.respond(400,json.dumps({"error":str(error)}).encode(),"application/json")
+
         def do_GET(self):
             url = urlparse(self.path)
             if url.path == "/":
                 self.respond(200, page, "text/html; charset=utf-8")
             elif url.path == "/api/live":
                 data=state.snapshot(); data["camera"]=camera.snapshot()
+                data["review_windows"]=windows.snapshot() if windows is not None else []
+                review_path=Path(__file__).resolve().parents[2]/"evidence/latest_review.json"
+                try:
+                    data["ai_review"]=json.loads(review_path.read_text())
+                except FileNotFoundError:
+                    data["ai_review"]={"state":"not_run"}
+                except (OSError, ValueError):
+                    data["ai_review"]={"state":"unavailable", "reason":"Cannot read review status"}
                 self.respond(200, json.dumps(data, allow_nan=False).encode(), "application/json")
             elif url.path == "/api/audio/latest.wav":
                 query=parse_qs(url.query)
@@ -245,14 +450,12 @@ def main():
         if args.record:
             (session/"windows").mkdir(parents=True)
             state.session=str(session.resolve())
-            windows=receiver.FiveSecondWindows(session,require_audio=audio_enabled,require_vitals=bool(args.vitals_port))
+            recorder=receiver.FiveSecondWindows(session,require_audio=audio_enabled,require_vitals=bool(args.vitals_port))
+            windows=RecordingSummary(windows, recorder)
         debug=receiver.TerminalDebug(args.debug,1)
         def run(name,worker,port):
-            try: worker(port,session,windows,stop,debug,state,record=args.record)
-            except Exception as error:
-                with state.lock: state.errors.append(f"{name}: {error}")
-                # Stop acquisition and flush partial recordings on a failed serial stream.
-                stop.set()
+            node = "audio" if name == "USB audio" else name
+            run_sensor(node,state,worker,port,session,windows,stop,debug,state,record=args.record)
         for name,worker,port in (("audio",receiver.audio_worker,args.audio_port),("vitals",receiver.vitals_worker,args.vitals_port)):
             if port: threads.append(threading.Thread(target=run,args=(name,worker,port),daemon=True))
         if args.audio_device is not None:
@@ -262,7 +465,7 @@ def main():
     if camera.enabled:
         threads.append(threading.Thread(target=camera.run,args=(stop,),daemon=True))
     page=Path(__file__).with_name("dashboard.html").read_bytes()
-    server=ThreadingHTTPServer((args.host,args.port),handler_for(state,camera,page))
+    server=ThreadingHTTPServer((args.host,args.port),handler_for(state,camera,page,windows))
     server.daemon_threads=True
     try:
         for thread in threads:thread.start()
