@@ -267,6 +267,7 @@ class ControlDVitalsTests(unittest.TestCase):
             self.assertEqual(validity, [True, True, False])
             self.assertEqual(timestamps, [stamp, stamp+1, stamp+2])
 
+
     def test_raw_regular_sample_storage_is_unavailable(self):
         with tempfile.TemporaryDirectory() as directory:
             windows = receiver.FiveSecondWindows(Path(directory), require_audio=False)

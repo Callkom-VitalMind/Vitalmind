@@ -37,6 +37,8 @@ def parse_tmp117(packet: dict) -> Tmp117Reading | None:
     fields = ("tmp117_sample_timestamp_us", "tmp117_raw_1_128_c", "tmp117_valid")
     if not any(field in packet for field in fields):
         return None
+    if not all(field in packet for field in fields):
+        raise ValueError("Incomplete TMP117 event")
     timestamp, raw, valid = (packet[field] for field in fields)
     if type(timestamp) is not int or timestamp <= 0 or type(valid) is not bool:
         raise ValueError("Invalid TMP117 timestamp or validity flag")

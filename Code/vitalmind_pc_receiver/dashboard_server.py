@@ -14,7 +14,6 @@ from audio_preview import AudioPreview, make_wav
 from camera_preview import CameraPreview
 from vitals_processing import Tmp117Reading, temperature_celsius
 from processed_vitals import ProcessedVitals
-from usb_audio import add_audio_arguments, validate_audio_arguments, usb_audio_worker
 
 
 class LiveState:
@@ -31,11 +30,6 @@ class LiveState:
         self.oximeter = ProcessedVitals()
         self.audio_preview = AudioPreview(5)
         self.audio_levels = None
-        self.audio_metadata = dict(source="esp32_bluetooth", channels=2)
-
-    def configure_audio(self, metadata):
-        with self.lock:
-            self.audio_metadata = dict(metadata)
 
     def _packet(self, node, number, timestamp_us, frames=0, rate=None):
         now = time.monotonic()
@@ -72,7 +66,7 @@ class LiveState:
             step = max(1, math.ceil(len(samples) / 32))
             for i in range(0, len(samples), step):
                 stamp = (first_us + i * 1_000_000 / rate) / 1_000_000
-                for channel, name in enumerate(("left", "right")[:samples.shape[1]]):
+                for channel, name in enumerate(("left", "right")):
                     self.traces[name].append([stamp, int(samples[i][channel])])
 
     def vitals(self, packet, ecg, temperature, valid, labels, tmp117=None):
@@ -125,21 +119,19 @@ class LiveState:
                               for name,v in self.temperatures.items()}, lead_off=self.lead_off,
                 audio_clip=dict(available=bool(chunks) and nodes["audio"]["age_s"]<3,
                                 duration_s=round(duration,2), sample_rate_hz=rate),
-                audio_levels=self.audio_levels, audio_input=dict(self.audio_metadata),
-                oximeter_vitals=self.oximeter.snapshot())
+                audio_levels=self.audio_levels, oximeter_vitals=self.oximeter.snapshot())
 
     def wav(self, channel, normalize):
         with self.lock:
             last = self.nodes["audio"]["last"]
             if last is None or time.monotonic()-last > 3:
-                raise ValueError("No fresh audio; check the microphone / audio connection")
+                raise ValueError("No fresh audio; check the audio ESP32 connection")
             snapshot = self.audio_preview.snapshot()
         return make_wav(snapshot, channel, normalize)
 
 
 class PreviewWindows:
     """Receiver sink for memory-only preview mode."""
-    def configure_audio(self, *args): pass
     def add_regular_samples(self, *args): pass
     def add_vital_reading(self, *args): pass
     def add_temperature_sample(self, *args): pass
@@ -211,7 +203,7 @@ def handler_for(state, camera, page):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo",action="store_true")
-    add_audio_arguments(parser)
+    parser.add_argument("--audio-port")
     parser.add_argument("--vitals-port")
     parser.add_argument("--camera", help="USB camera index (0) or device path (/dev/video0)")
     parser.add_argument("--camera-width",type=int,default=640)
@@ -223,29 +215,26 @@ def main():
     parser.add_argument("--output",default="captures")
     parser.add_argument("--debug",action="store_true")
     args=parser.parse_args()
-    if not validate_audio_arguments(parser, args):
-        return
-    audio_enabled = bool(args.audio_port) or args.audio_device is not None
-    if args.demo and (audio_enabled or args.vitals_port or args.camera or args.record):
+    if args.demo and (args.audio_port or args.vitals_port or args.camera or args.record):
         parser.error("--demo cannot be combined with hardware ports, --camera, or --record")
-    if not args.demo and not(audio_enabled or args.vitals_port or args.camera):
-        parser.error("provide --audio-device, a sensor port or --camera, or select --demo")
+    if not args.demo and not(args.audio_port or args.vitals_port or args.camera):
+        parser.error("provide at least one sensor port or --camera, or select --demo")
     if args.audio_port and args.audio_port==args.vitals_port:
         parser.error("audio and vitals require different serial ports")
     if not(1<=args.camera_fps<=30 and 1<=args.camera_width<=1920 and 1<=args.camera_height<=1080):
         parser.error("camera FPS must be 1–30 and resolution at most 1920×1080")
-    state=LiveState(args.demo,audio_enabled,bool(args.vitals_port))
+    state=LiveState(args.demo,bool(args.audio_port),bool(args.vitals_port))
     camera=CameraPreview(args.camera,args.camera_width,args.camera_height,args.camera_fps,args.demo)
     stop=threading.Event(); threads=[]; windows=PreviewWindows()
     if args.demo:
         threads.append(threading.Thread(target=demo_worker,args=(state,stop),daemon=True))
-    elif audio_enabled or args.vitals_port:
+    elif args.audio_port or args.vitals_port:
         import receive_vitalmind as receiver
         session=Path(args.output)/("session_"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
         if args.record:
             (session/"windows").mkdir(parents=True)
             state.session=str(session.resolve())
-            windows=receiver.FiveSecondWindows(session,require_audio=audio_enabled,require_vitals=bool(args.vitals_port))
+            windows=receiver.FiveSecondWindows(session,require_audio=bool(args.audio_port),require_vitals=bool(args.vitals_port))
         debug=receiver.TerminalDebug(args.debug,1)
         def run(name,worker,port):
             try: worker(port,session,windows,stop,debug,state,record=args.record)
@@ -255,10 +244,6 @@ def main():
                 stop.set()
         for name,worker,port in (("audio",receiver.audio_worker,args.audio_port),("vitals",receiver.vitals_worker,args.vitals_port)):
             if port: threads.append(threading.Thread(target=run,args=(name,worker,port),daemon=True))
-        if args.audio_device is not None:
-            def usb_worker(*a, **kw):
-                usb_audio_worker(*a, **kw, rate=args.audio_rate, channels=args.audio_channels)
-            threads.append(threading.Thread(target=run,args=("USB audio",usb_worker,args.audio_device),daemon=True))
     if camera.enabled:
         threads.append(threading.Thread(target=camera.run,args=(stop,),daemon=True))
     page=Path(__file__).with_name("dashboard.html").read_bytes()

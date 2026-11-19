@@ -5,7 +5,7 @@
 Control D -> BLE -> original ESP32 biosignal node -> Classic SPP/RFCOMM -> Jetson.
 The oximeter supplies pulse rate and SpO2. The ESP32 decodes and forwards them;
 the Jetson displays and stores them without calculating them from raw PPG.
-One TMP117 and an AD8232 connect to the ESP32. Jetson captures USB microphone audio directly.
+One TMP117 on GPIO21/22 and AD8232 on GPIO32/34/35 supply temperature and ECG.
 No Wi-Fi, phone app or cloud endpoint is used in this acquisition path.
 
 ## Firmware
@@ -30,7 +30,7 @@ pio device monitor -b 115200
 ```
 
 `platformio.ini` pins `espressif32@6.10.0` (Arduino-ESP32 2.0.17), ESP32 Dev Module,
-and the Huge APP partition. TMP117 uses the core's Wire library. For Arduino IDE use those same versions
+and the Huge APP partition. TMP117 uses the built-in Wire library. For Arduino IDE use those same versions
 and select **Huge APP (3MB No OTA/1MB SPIFFS)**. Keep `ControlDBci.h` and
 `ControlDConfig.h` next to `VitalMind_Biosignal_Node.ino`. Do not substitute a
 BLE-only NimBLE stack while retaining Classic SPP. Do not release BLE memory.
@@ -48,9 +48,9 @@ status/validity transitions. This is a forwarding cadence, not a claim about the
 device's internal measurement/averaging rate. Three seconds without a new frame
 makes the reading stale. Status-only heartbeats continue once per second.
 
-Wire TMP117 SDA to GPIO21 and SCL to GPIO22. Wire AD8232 OUTPUT to GPIO32,
-LO+ to GPIO34, and LO− to GPIO35. See [the wiring guide](README.md) for power
-and ground. ECG sampling is enabled by default.
+Connect TMP117 SDA to GPIO21, SCL to GPIO22, VCC to 3V3 and GND to GND. The default
+I2C address is 0x48. ECG is enabled with OUTPUT=GPIO32, LO+=GPIO34 and LO-=GPIO35.
+See Code/README.md for sampling, temperature event fields and troubleshooting.
 
 ## Jetson
 
@@ -89,9 +89,6 @@ Every vitals JSON packet has `schema_version: 2`, `sensor_type: "vitals"`,
 | `oximeter_reading_id` | Increasing frame identity; gaps reflect deliberate publish-rate limiting |
 | `oximeter_connected` | BLE subscription/connection state |
 | `oximeter_status` | valid, invalid, waiting, stale or disconnected |
-| `tmp117_sample_timestamp_us` | TMP117 register read time in Unix microseconds |
-| `tmp117_raw_1_128_c` | Signed TMP117 register word, or null on read failure |
-| `tmp117_valid` | Whether the TMP117 reading succeeded |
 
 Only a new selected observation carries a reading ID/timestamp and values. Invalid
 frame events carry the ID/timestamp but null HR/SpO2. ECG/temperature/status-only
@@ -117,9 +114,8 @@ windows retain the existing `heart_rate_bpm`, `spo2_percent` and
 Invalid readings use NaN values and a false validity mask. Confidence is NaN.
 Repeated cached IDs do not create extra rows. No raw PPG arrays, sample rate,
 timestamps or waveforms are written, including empty placeholders. Historical
-recordings outside this package are not deleted or rewritten. TMP117 windows save `tmp117_raw_1_128_c`, `tmp117_celsius`,
-`tmp117_valid` and `tmp117_timestamp_unix_us`. The receiver also decodes older
-DS18B20 packets. Window closure has a three-second reorder
+recordings outside this package are not deleted or rewritten. TMP117 recordings add signed raw counts, Celsius, validity and timestamps. Legacy
+DS18B20 parsing and storage remain available for older packets. Window closure has a three-second reorder
 allowance; shutdown flushes partial windows. Source timestamps cannot remove the
 oximeter's unknown internal measurement/averaging latency.
 
@@ -155,6 +151,6 @@ does not verify your particular device's protocol, RF reliability or encryption.
 
 Protocol references: [BCI v1.2](https://github.com/zh2x/BCI_Protocol) and
 [the original Mike-device investigation](https://thejeshgn.com/2020/08/05/reverse-engineering-a-bluetooth-low-energy-oximeter/).
-Runtime libraries are the pinned Espressif core. This change was
+Runtime libraries are supplied by the pinned Espressif core, including Wire. This change was
 implemented with ChatGPT assistance in response to the request to replace
 ProtoCentral acquisition with Control D BLE and remove raw PPG processing/storage.

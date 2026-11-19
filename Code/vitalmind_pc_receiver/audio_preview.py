@@ -18,7 +18,7 @@ class AudioPreview:
             return
         first_us, rate = int(first_us), int(rate)
         end_us = first_us + int(round(len(samples) * 1_000_000 / rate))
-        if rate != self.rate or (self.chunks and samples.shape[1] != self.chunks[-1][1].shape[1]):
+        if rate != self.rate:
             self.chunks.clear()
             self.frames = 0
         self.rate, self.end_us = rate, end_us
@@ -46,8 +46,6 @@ def make_wav(snapshot, channel="stereo", normalize=False, seconds=5):
     if channel not in ("stereo", "left", "right", "mix"):
         raise ValueError("Invalid audio channel")
     timeline = np.concatenate([samples for _, samples in chunks], axis=0)
-    if channel == "right" and timeline.shape[1] < 2:
-        raise ValueError("This microphone is mono; select Mono / channel 1 or Mix")
     count = min(len(timeline), max(1, int(round(seconds * rate))))
     skipped = len(timeline) - count
     start_us = chunks[0][0]

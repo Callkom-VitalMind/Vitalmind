@@ -1,6 +1,32 @@
-# Control D update validation
+# TMP117 and AD8232 update validation
 
-These results describe the earlier Control D build with DS18B20 sensors.
+Date: 2026-11-19
+
+- Wiring in the sketch is TMP117 SDA=21, SCL=22, AD8232 OUTPUT=32, LO+=34, LO-=35.
+- ECG is enabled by default at 500 SPS in 50-sample packets.
+- One TMP117 is sampled at 1 Hz at I2C address 0x48, with device-ID validation,
+  conversion-ready checks, failed-read handling and automatic reconfiguration.
+- Host suite passed all 30 tests, including TMP117 signed counts, valid zero,
+  missing readings, recording arrays, dashboard state, ECG and existing audio.
+- The actual TMP117 firmware functions passed a simulated I2C check covering
+  missing hardware, configuration, signed/zero values, disconnect/reconnect,
+  conversion timeout and the power-on sentinel.
+- A firmware-shaped temperature event reached the dashboard as 33.75 degrees C
+  and appeared in terminal debug with raw count 4320. Incomplete events were rejected.
+- The complete sketch compiled with Xtensa GCC 8.4.0 against Arduino-ESP32 2.0.17.
+  It linked using the existing core, BLE, BluetoothSerial and Wire archives plus
+  the verified matching SDK. PlatformIO's automated build was blocked by automatic
+  approval review because it attempted to contact its external telemetry service.
+- The portable C++ oximeter decoder and Python/JavaScript syntax checks passed.
+- Removed the stale generated .ino.cpp copy from the sketch directory. Arduino
+  and PlatformIO regenerate their own build files from the current .ino.
+
+Physical ESP32, TMP117, ECG and Control D tests remain pending. A missing sensor
+produces an unavailable reading and an I2C diagnostic. ECG, temperature and
+oximeter packets are separate events, so each individual JSON packet can have
+empty arrays or null fields for sensors whose readings it does not carry.
+
+# Historical Control D update validation
 
 Date: 2026-10-29
 

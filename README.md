@@ -2,14 +2,6 @@
 
 Implementation and setup: [Code/CONTROL_D_MIGRATION.md](Code/CONTROL_D_MIGRATION.md).
 
-Jetson continuation handoff: [start here](Resources/jetson_handoff/README.md) and
-[implementation status](JETSON_IMPLEMENTATION_STATUS.md), updated 12 November 2026.
-`Code/` includes upstream commit `f2ec5ce` for ESP32-connected TMP117 acquisition.
-The SSD voice/review deployment was tested again on 12 November; four actual files
-are preserved in the [partial source recovery](Resources/jetson_handoff/recovered_source_20261112/README.md).
-The complete deployed application is **not yet recovered**. Read the handoff before
-merging these versions or deploying to the board.
-
 # Project Title
 
 ### Team Details

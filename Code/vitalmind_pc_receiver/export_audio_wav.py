@@ -8,18 +8,15 @@ import numpy as np
 
 def export_window(source, output, channel="stereo", normalize=False, preserve_gaps=False):
     with np.load(source, allow_pickle=False) as data:
-        key = "audio_int24_in_int32" if "audio_int24_in_int32" in data else "audio_stereo_int24_in_int32"
-        audio = data[key].astype(np.float64)
+        audio = data["audio_stereo_int24_in_int32"].astype(np.float64)
         timestamps = data["audio_timestamp_unix_us"].astype(np.int64)
         rate = int(data["audio_sample_rate_hz"])
         start = int(data["window_start_unix_us"])
         end = int(data["window_end_unix_us"])
     if not len(audio):
         return None
-    if audio.ndim != 2 or audio.shape[1] not in (1, 2) or len(timestamps) != len(audio):
-        raise ValueError("Audio samples/timestamps must match and have one or two channels")
-    if channel == "right" and audio.shape[1] < 2:
-        raise ValueError("This recording is mono; choose left (channel 1), mix, or stereo (native)")
+    if audio.ndim != 2 or audio.shape[1] != 2 or len(timestamps) != len(audio):
+        raise ValueError("Audio samples/timestamps must match and have two channels")
     if rate <= 0 or end <= start:
         raise ValueError("Invalid sample rate or window duration")
     if channel not in ("stereo", "left", "right", "mix"):
@@ -34,7 +31,7 @@ def export_window(source, output, channel="stereo", normalize=False, preserve_ga
         return None
     audio = audio[valid]
     audio -= audio.mean(axis=0, keepdims=True)
-    timeline = np.zeros((frame_count, audio.shape[1]), dtype=np.float64)
+    timeline = np.zeros((frame_count, 2), dtype=np.float64)
     timeline[indices[valid]] = audio / 256.0  # Signed int24 -> signed int16 scale.
     if channel == "left":
         timeline = timeline[:, :1]

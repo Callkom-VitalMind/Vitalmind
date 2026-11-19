@@ -1,6 +1,4 @@
-> USB microphone update: for the current Jetson + mini USB mic setup, follow [USB_MICROPHONE.md](USB_MICROPHONE.md). Audio Bluetooth ports below are legacy ESP32-only instructions. Vitals still use Bluetooth.
-
-# Bluetooth test: Control D + TMP117 and ECG
+# Bluetooth test: Control D + two temperatures
 
 1. Flash the biosignal firmware with the pinned core/configuration in
    [../CONTROL_D_MIGRATION.md](../CONTROL_D_MIGRATION.md).
@@ -18,7 +16,7 @@ On Windows substitute the outgoing Bluetooth COM port, e.g. `COM8`. Do not run a
 second receiver against the same serial port. Open http://127.0.0.1:8000 locally
 (or use the existing SSH tunnel for Jetson).
 
-Expect HR/SpO2 to match the oximeter display, the TMP117 temperature card to update, and no
+Expect HR/SpO2 to match the oximeter display, temperature cards to update, and no
 raw red/IR arrays. Remove the finger: values must clear. Power the oximeter off:
 status must become disconnected/stale. Power it on: the ESP32 must scan/reconnect.
 Keep temperatures streaming while the oximeter is off: they must not keep an old

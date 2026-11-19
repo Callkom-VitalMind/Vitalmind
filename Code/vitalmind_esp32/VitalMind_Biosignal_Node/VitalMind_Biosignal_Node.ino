@@ -2,10 +2,9 @@
  * Control D BLE processed pulse/SpO2 -> Bluetooth Classic SPP -> Jetson.
  * One TMP117 over I2C and an AD8232 provide temperature and ECG.
  * No Pulse Express library, raw PPG, Wi-Fi, vendor app or cloud connection.
- * Supports Arduino-ESP32 2.x and 3.x BLE APIs; platformio.ini pins 2.0.17.
+ * Build with pinned Arduino-ESP32 2.0.17 (platformio.ini).
  */
 #include <Arduino.h>
-#include <esp_arduino_version.h>
 #include <BluetoothSerial.h>
 #include <esp_gap_bt_api.h>
 #include <Wire.h>
@@ -137,14 +136,27 @@ bool readTmp117Register(uint8_t reg, uint16_t &value) {
 
 bool configureTmp117() {
   uint16_t id;
-  if (!readTmp117Register(TMP117_DEVICE_ID, id) || (id & 0x0FFF) != 0x0117) {
+  if (!readTmp117Register(TMP117_DEVICE_ID, id)) {
+    Serial.printf("[TMP117] No I2C response at 0x%02X. SDA=%d SCL=%d; retrying.\n",
+                  TMP117_ADDRESS, PIN_TMP117_SDA, PIN_TMP117_SCL);
+    return false;
+  }
+  if ((id & 0x0FFF) != 0x0117) {
+    Serial.printf("[TMP117] Unexpected device ID 0x%04X at 0x%02X; retrying.\n",
+                  id, TMP117_ADDRESS);
     return false;
   }
   Wire.beginTransmission(TMP117_ADDRESS);
   Wire.write(TMP117_CONFIG);
   Wire.write(static_cast<uint8_t>(TMP117_CONTINUOUS_1HZ >> 8));
   Wire.write(static_cast<uint8_t>(TMP117_CONTINUOUS_1HZ));
-  return Wire.endTransmission() == 0;
+  if (Wire.endTransmission() != 0) {
+    Serial.println("[TMP117] Configuration write failed; retrying.");
+    return false;
+  }
+  Serial.printf("[TMP117] Ready at 0x%02X, SDA=%d SCL=%d, 1 reading/s.\n",
+                TMP117_ADDRESS, PIN_TMP117_SDA, PIN_TMP117_SCL);
+  return true;
 }
 
 bool updateTmp117Sampling() {
@@ -177,6 +189,7 @@ bool updateTmp117Sampling() {
 
   tmp117Configured = false;
   tmp117Valid = false;
+  Serial.println("[TMP117] Reading unavailable; checking the sensor again.");
   latestTemperatureMonotonicUs = esp_timer_get_time();
   return true;
 }
@@ -283,7 +296,7 @@ bool isControlD(BLEAdvertisedDevice &device) {
   if (CONTROL_D_BLE_ADDRESS[0]) {
     return device.getAddress().equals(BLEAddress(CONTROL_D_BLE_ADDRESS));
   }
-  const std::string name(device.getName().c_str());
+  const std::string name = device.getName();
   return (device.haveServiceUUID() && device.isAdvertisingService(BLEUUID(CONTROL_D_SERVICE_UUID)))
       || name.find("Mike") != std::string::npos || name.find("SpO2") != std::string::npos;
 }
@@ -311,15 +324,9 @@ void controlDWorker(void *) {
     clearOximeter(false);
     scanner->clearResults();
     // Scans/connections can block; they run here, never in the sensor/SPP loop.
-    // Core 3.x returns a scanner-owned pointer; core 2.x returns by value.
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-    BLEScanResults *results = scanner->start(3, false);
-#else
-    BLEScanResults scanResults = scanner->start(3, false);
-    BLEScanResults *results = &scanResults;
-#endif
-    for (int i = 0; results && i < results->getCount(); ++i) {
-      BLEAdvertisedDevice device = results->getDevice(i);
+    BLEScanResults results = scanner->start(3, false);
+    for (int i = 0; i < results.getCount(); ++i) {
+      BLEAdvertisedDevice device = results.getDevice(i);
       if (!isControlD(device)) continue;
       Serial.printf("[Control D] Connecting %s (%s)\n",
                     device.getAddress().toString().c_str(), device.getName().c_str());
@@ -439,6 +446,9 @@ void setup() {
   }
   Wire.begin(PIN_TMP117_SDA, PIN_TMP117_SCL, 100000);
   Wire.setTimeOut(25);
+  Serial.printf("[AD8232] OUTPUT=%d LO+=%d LO-=%d ECG=%s\n",
+                PIN_ECG_OUT, PIN_ECG_LO_PLUS, PIN_ECG_LO_MINUS,
+                AD8232_PRESENT ? "enabled" : "disabled");
   if (AD8232_PRESENT) {
     analogReadResolution(12);
     analogSetPinAttenuation(PIN_ECG_OUT, ADC_11db);
