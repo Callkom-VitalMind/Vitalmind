@@ -1,3 +1,5 @@
+> **Model results superseded:** read [today’s audio/video update](MODEL_TRAINING_UPDATE_20261120.md) for the newer precision profile and completed offline video experiments. Sensor integration details below remain historical.
+
 # Start here: VitalMind handoff — 20 November 2026
 
 This is the current engineering checkpoint. Older status tables and the November19

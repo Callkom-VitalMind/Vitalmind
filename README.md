@@ -1,3 +1,5 @@
+> **Latest model-only results:** [Audio/video training update — 20 November 2026](Resources/MODEL_TRAINING_UPDATE_20261120.md). Includes coverage and recall limitations; weights/data remain on Jetson.
+
 > **Continue VitalMind here:** [Current source, measured results and next steps — 20 November 2026](Resources/VITALMIND_CURRENT_HANDOFF.md). Full exported deployment: `Deployment/jetson/`. Read the source-profile and model-only-state notes before running anything.
 
 # VitalMind · Control D update

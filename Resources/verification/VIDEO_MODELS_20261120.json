@@ -1,0 +1,566 @@
+{
+  "cached_basic": {
+    "state": "candidate_trained_not_deployed",
+    "train": {
+      "tp": 14,
+      "fp": 0,
+      "fn": 0,
+      "tn": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "validation": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "test": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": null,
+      "recall": 1.0,
+      "f1": null,
+      "accuracy": null
+    },
+    "test_has_both_classes": false,
+    "threshold_selection": "validation_F1",
+    "split_counts": {
+      "train": {
+        "falls": 14,
+        "adl": 2
+      },
+      "validation": {
+        "falls": 4,
+        "adl": 1
+      },
+      "test": {
+        "falls": 4,
+        "adl": 0
+      }
+    },
+    "test_total_sequences": 6,
+    "test_abstentions": 2,
+    "test_recall_counting_abstained_falls_as_missed": 0.6666666666666666,
+    "threshold": 0.5000000000000001,
+    "accepted": 25,
+    "pose_and_fit_seconds": 26.269996778999484,
+    "scope": "Does this entire saved sequence contain a staged fall? Not online onset/alarm prediction",
+    "limitations": [
+      "Uniform sampling uses whole sequence, not a causal live detector",
+      "No subject-disjoint or cross-dataset generalization claim",
+      "No staged falls should be attempted by users",
+      "No depth or accelerometer features used",
+      "Test split lacks one class: no precision/F1 or false-alarm accuracy claim"
+    ],
+    "excluded_count": 9,
+    "gmd_abstained_count": 0,
+    "urfd_abstained_count": 0,
+    "artifacts": {
+      "fall_sequence_head.npz": {
+        "bytes": 2392,
+        "sha256": "df55cbd71a0571caae524edbb47416b619c003c7e92793b12a05bc003fe37cbf"
+      }
+    }
+  },
+  "urfd_complete": {
+    "state": "candidate_trained_not_deployed",
+    "train": {
+      "tp": 14,
+      "fp": 2,
+      "fn": 0,
+      "tn": 15,
+      "precision": 0.875,
+      "recall": 1.0,
+      "f1": 0.9333333333333333
+    },
+    "validation": {
+      "tp": 4,
+      "fp": 1,
+      "fn": 0,
+      "tn": 2,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8888888888888888
+    },
+    "test": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 3,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0
+    },
+    "test_has_both_classes": true,
+    "threshold_selection": "validation_F1",
+    "split_counts": {
+      "train": {
+        "falls": 14,
+        "adl": 17
+      },
+      "validation": {
+        "falls": 4,
+        "adl": 3
+      },
+      "test": {
+        "falls": 4,
+        "adl": 3
+      }
+    },
+    "test_total_sequences": 14,
+    "test_abstentions": 7,
+    "test_recall_counting_abstained_falls_as_missed": 0.6666666666666666,
+    "threshold": 0.40000000000000013,
+    "accepted": 45,
+    "pose_and_fit_seconds": 57.11770030000116,
+    "scope": "Does this entire saved sequence contain a staged fall? Not online onset/alarm prediction",
+    "limitations": [
+      "Uniform sampling uses whole sequence, not a causal live detector",
+      "No subject-disjoint or cross-dataset generalization claim",
+      "No staged falls should be attempted by users",
+      "No depth or accelerometer features used"
+    ],
+    "excluded_count": 25,
+    "gmd_abstained_count": 0,
+    "urfd_abstained_count": 0,
+    "artifacts": {
+      "fall_sequence_head.npz": {
+        "bytes": 2392,
+        "sha256": "c1350fed472610ec2ee51dd3b0e019c863a303c64341e7dfdc6ed99da065903e"
+      }
+    }
+  },
+  "mixed": {
+    "state": "trained_offline_candidate",
+    "threshold": 0.5000000000000001,
+    "accepted": 64,
+    "train": {
+      "tp": 15,
+      "fp": 2,
+      "fn": 2,
+      "tn": 22,
+      "precision": 0.8823529411764706,
+      "recall": 0.8823529411764706,
+      "f1": 0.8823529411764706,
+      "fall_clips": 17,
+      "adl_clips": 24,
+      "accuracy": 0.9024390243902439,
+      "nonfall_false_flag_rate": 0.08333333333333333
+    },
+    "validation": {
+      "tp": 4,
+      "fp": 1,
+      "fn": 0,
+      "tn": 5,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8888888888888888,
+      "fall_clips": 4,
+      "adl_clips": 6,
+      "accuracy": 0.9,
+      "nonfall_false_flag_rate": 0.16666666666666666
+    },
+    "test": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 1,
+      "tn": 7,
+      "precision": 1.0,
+      "recall": 0.8333333333333334,
+      "f1": 0.9090909090909091,
+      "fall_clips": 6,
+      "adl_clips": 7,
+      "accuracy": 0.9230769230769231,
+      "nonfall_false_flag_rate": 0.0
+    },
+    "by_dataset": {
+      "URFD": {
+        "mixed": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "tn": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fall_clips": 4,
+          "adl_clips": 3,
+          "accuracy": 1.0,
+          "nonfall_false_flag_rate": 0.0
+        },
+        "urfd_only": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "tn": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fall_clips": 4,
+          "adl_clips": 3,
+          "accuracy": 1.0,
+          "nonfall_false_flag_rate": 0.0
+        },
+        "accepted_test": 7
+      },
+      "GMDCSA24": {
+        "mixed": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "tn": 4,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "fall_clips": 2,
+          "adl_clips": 4,
+          "accuracy": 0.8333333333333334,
+          "nonfall_false_flag_rate": 0.0
+        },
+        "urfd_only": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 1,
+          "tn": 3,
+          "precision": 0.5,
+          "recall": 0.5,
+          "f1": 0.5,
+          "fall_clips": 2,
+          "adl_clips": 4,
+          "accuracy": 0.6666666666666666,
+          "nonfall_false_flag_rate": 0.25
+        },
+        "accepted_test": 6
+      }
+    },
+    "limitations": [
+      "Only32 preselected GMD recordings",
+      "URFD subjects unknown: mixed result not wholly subject-independent",
+      "MoveNet confidence exclusions counted; no clinical or live camera acceptance",
+      "No media redistributed"
+    ],
+    "test_total": 22,
+    "test_recall_including_abstained_falls": 0.5,
+    "excluded_count": 0,
+    "gmd_abstained_count": 13,
+    "urfd_abstained_count": 25,
+    "artifacts": {
+      "mixed_fall_sequence_head.npz": {
+        "bytes": 1876,
+        "sha256": "1f22e36349244986f69de4e700149d85f72d87b4c5a65b1d6d4f1c4cc39c59d1"
+      }
+    },
+    "accepted_test_clips": 13,
+    "test_abstentions": 9,
+    "test_falls_total": 10
+  },
+  "gmd_source": {
+    "source_manifest": {
+      "repository": "ekramalam/GMDCSA24-A-Dataset-for-Human-Fall-Detection-in-Videos",
+      "revision": "5abac7693229900cf80f722e878fbb119211fc1c",
+      "source": "https://zenodo.org/records/13354453",
+      "selection": "First4 lexically sorted recordings per folder/class/subject, before scoring",
+      "videos": [
+        {
+          "path": "Subject 1/ADL/01.mp4",
+          "git_blob_sha1": "04e48b5b6e6b59f3bd1eb35abfd3025d6f689c83",
+          "bytes": 8013673,
+          "subject": "1",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 1/ADL/02.mp4",
+          "git_blob_sha1": "eb7b1428cf66f009bc1aec5b279f3b650a8960a5",
+          "bytes": 6670980,
+          "subject": "1",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 1/ADL/03.mp4",
+          "git_blob_sha1": "13e7d0bdb5caca977e6e957a4a6e437161ee211a",
+          "bytes": 6595428,
+          "subject": "1",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 1/ADL/04.mp4",
+          "git_blob_sha1": "73bab7fb62915aa1e27babcb8a5c34e8f4f7af9a",
+          "bytes": 5936086,
+          "subject": "1",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 1/Fall/01.mp4",
+          "git_blob_sha1": "464da3ca519be06f93ed71898082013a4a7e4fae",
+          "bytes": 6891695,
+          "subject": "1",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 1/Fall/02.mp4",
+          "git_blob_sha1": "f0d333d834ca13fd0c0a920e7a7826e830bd9b38",
+          "bytes": 6422328,
+          "subject": "1",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 1/Fall/03.mp4",
+          "git_blob_sha1": "70e6942e9a980ff73c85f3fe378563ca0486b3d7",
+          "bytes": 6030324,
+          "subject": "1",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 1/Fall/04.mp4",
+          "git_blob_sha1": "0d45e061d21b8d84095ba71b2a39a5c76e2686da",
+          "bytes": 4966884,
+          "subject": "1",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/ADL/01.mp4",
+          "git_blob_sha1": "fe7fe67df069d313d0ea18129c2685b4d212c65b",
+          "bytes": 11622498,
+          "subject": "2",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/ADL/02.mp4",
+          "git_blob_sha1": "fe7fc30f9ee1bb33f4066073adcb6d1438fab9fe",
+          "bytes": 11856629,
+          "subject": "2",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/ADL/03.mp4",
+          "git_blob_sha1": "47de4d6a2b02b984dbcafab95ca9be3e9850d832",
+          "bytes": 12178337,
+          "subject": "2",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/ADL/04.mp4",
+          "git_blob_sha1": "3a66525d449c6ff513fd1c20e64108c57039ce3d",
+          "bytes": 8300595,
+          "subject": "2",
+          "label": 0,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/Fall/01.mp4",
+          "git_blob_sha1": "6f308a3873d5768ea81b932d45a521e520368592",
+          "bytes": 6472725,
+          "subject": "2",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/Fall/02.mp4",
+          "git_blob_sha1": "1c18ba2fdc4b859beed605801450fc8694811be0",
+          "bytes": 8595129,
+          "subject": "2",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/Fall/03.mp4",
+          "git_blob_sha1": "a1fa1864112af8cf89f58a3d4c9c130065d562db",
+          "bytes": 7202590,
+          "subject": "2",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 2/Fall/04.mp4",
+          "git_blob_sha1": "9d4a8b01af9421c6502d43e150a15d62c0eadba3",
+          "bytes": 10581582,
+          "subject": "2",
+          "label": 1,
+          "split": "train"
+        },
+        {
+          "path": "Subject 3/ADL/01.mp4",
+          "git_blob_sha1": "54ae0c8c24fe1331684adede4aa78e78d9be1992",
+          "bytes": 8915311,
+          "subject": "3",
+          "label": 0,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 3/ADL/02.mp4",
+          "git_blob_sha1": "a15dfabd23790c9c02cb5b476cc3b10b40281c9f",
+          "bytes": 9386201,
+          "subject": "3",
+          "label": 0,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 3/ADL/03.mp4",
+          "git_blob_sha1": "2837ecbb2ea84ccbbb78edcffe81778c8fa7bbe9",
+          "bytes": 10102214,
+          "subject": "3",
+          "label": 0,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 3/ADL/04.mp4",
+          "git_blob_sha1": "67d22efbe35351a1e5659fb912aba445937e714e",
+          "bytes": 10300270,
+          "subject": "3",
+          "label": 0,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 3/Fall/01.mp4",
+          "git_blob_sha1": "63849f8c776ba8197a5df16f9e900bd97e9214be",
+          "bytes": 4135599,
+          "subject": "3",
+          "label": 1,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 3/Fall/02.mp4",
+          "git_blob_sha1": "dd39274c58c56a260cc947902ef2bf34b1320359",
+          "bytes": 6999116,
+          "subject": "3",
+          "label": 1,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 3/Fall/03.mp4",
+          "git_blob_sha1": "41daaee74ceb00e8db32f34525a57c704994f0b5",
+          "bytes": 5753609,
+          "subject": "3",
+          "label": 1,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 3/Fall/04.mp4",
+          "git_blob_sha1": "ce498c960dd528b498b5b328b7a4545b1b52e304",
+          "bytes": 5697448,
+          "subject": "3",
+          "label": 1,
+          "split": "validation"
+        },
+        {
+          "path": "Subject 4/ADL/01.mp4",
+          "git_blob_sha1": "7dbf0869841e3fed0814f8851ebacdca1268996d",
+          "bytes": 12882539,
+          "subject": "4",
+          "label": 0,
+          "split": "test"
+        },
+        {
+          "path": "Subject 4/ADL/02.mp4",
+          "git_blob_sha1": "0191212b9bab2146890cd74056e02356c9c84160",
+          "bytes": 11087188,
+          "subject": "4",
+          "label": 0,
+          "split": "test"
+        },
+        {
+          "path": "Subject 4/ADL/03.mp4",
+          "git_blob_sha1": "3b1105224422fb2bce42f0b1946dfd773cfda15f",
+          "bytes": 9430862,
+          "subject": "4",
+          "label": 0,
+          "split": "test"
+        },
+        {
+          "path": "Subject 4/ADL/04.mp4",
+          "git_blob_sha1": "77b141141434801e08bb7713ab2a6907712458d0",
+          "bytes": 13673909,
+          "subject": "4",
+          "label": 0,
+          "split": "test"
+        },
+        {
+          "path": "Subject 4/Fall/01.mp4",
+          "git_blob_sha1": "8765c6ffe2c26e5cabcaf828e0a3d58e972a7fb3",
+          "bytes": 1714708,
+          "subject": "4",
+          "label": 1,
+          "split": "test"
+        },
+        {
+          "path": "Subject 4/Fall/02.mp4",
+          "git_blob_sha1": "2574e2fddf4dd7ddef1bfb25311d78ea0fa40aeb",
+          "bytes": 1110158,
+          "subject": "4",
+          "label": 1,
+          "split": "test"
+        },
+        {
+          "path": "Subject 4/Fall/03.mp4",
+          "git_blob_sha1": "3076cb2d10c3effc103fc501434ed97ebd27ec75",
+          "bytes": 2421154,
+          "subject": "4",
+          "label": 1,
+          "split": "test"
+        },
+        {
+          "path": "Subject 4/Fall/04.mp4",
+          "git_blob_sha1": "2a220e381a4f59c315623c0c4ff3b28974c52757",
+          "bytes": 4877049,
+          "subject": "4",
+          "label": 1,
+          "split": "test"
+        }
+      ]
+    },
+    "target": "Whole saved recording contains a staged fall; not causal event detection",
+    "split": "GMD subjects1,2=train;3=validation;4=test; URFD retains fixed recording split",
+    "limitations": [
+      "Only32 preselected GMD recordings",
+      "URFD subjects unknown: mixed result not wholly subject-independent",
+      "MoveNet confidence exclusions counted; no clinical or live camera acceptance",
+      "No media redistributed"
+    ]
+  },
+  "gmd_fit": {
+    "regularization": 1,
+    "threshold_grid": [
+      0.1,
+      0.15000000000000002,
+      0.20000000000000004,
+      0.25000000000000006,
+      0.30000000000000004,
+      0.3500000000000001,
+      0.40000000000000013,
+      0.45000000000000007,
+      0.5000000000000001,
+      0.5500000000000002,
+      0.6000000000000002,
+      0.6500000000000001,
+      0.7000000000000002,
+      0.7500000000000002,
+      0.8000000000000002,
+      0.8500000000000002,
+      0.9000000000000002,
+      0.9500000000000003
+    ],
+    "selection": "Pooled validation F1 with abstained positive clips counted as missed; comparison data excluded",
+    "validation_abstained_falls": 6
+  },
+  "movenet_sha256": "cd7cc22fa946e5d146a7b98d496853e1923e22828d3972d579973f27f91bb105",
+  "status": "Offline whole-video candidates, no live activation or clinical validation"
+}

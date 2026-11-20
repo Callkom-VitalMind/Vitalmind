@@ -1,0 +1,264 @@
+{
+  "repository": "ekramalam/GMDCSA24-A-Dataset-for-Human-Fall-Detection-in-Videos",
+  "revision": "5abac7693229900cf80f722e878fbb119211fc1c",
+  "source": "https://zenodo.org/records/13354453",
+  "selection": "First4 lexically sorted recordings per folder/class/subject, before scoring",
+  "videos": [
+    {
+      "path": "Subject 1/ADL/01.mp4",
+      "git_blob_sha1": "04e48b5b6e6b59f3bd1eb35abfd3025d6f689c83",
+      "bytes": 8013673,
+      "subject": "1",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 1/ADL/02.mp4",
+      "git_blob_sha1": "eb7b1428cf66f009bc1aec5b279f3b650a8960a5",
+      "bytes": 6670980,
+      "subject": "1",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 1/ADL/03.mp4",
+      "git_blob_sha1": "13e7d0bdb5caca977e6e957a4a6e437161ee211a",
+      "bytes": 6595428,
+      "subject": "1",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 1/ADL/04.mp4",
+      "git_blob_sha1": "73bab7fb62915aa1e27babcb8a5c34e8f4f7af9a",
+      "bytes": 5936086,
+      "subject": "1",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 1/Fall/01.mp4",
+      "git_blob_sha1": "464da3ca519be06f93ed71898082013a4a7e4fae",
+      "bytes": 6891695,
+      "subject": "1",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 1/Fall/02.mp4",
+      "git_blob_sha1": "f0d333d834ca13fd0c0a920e7a7826e830bd9b38",
+      "bytes": 6422328,
+      "subject": "1",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 1/Fall/03.mp4",
+      "git_blob_sha1": "70e6942e9a980ff73c85f3fe378563ca0486b3d7",
+      "bytes": 6030324,
+      "subject": "1",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 1/Fall/04.mp4",
+      "git_blob_sha1": "0d45e061d21b8d84095ba71b2a39a5c76e2686da",
+      "bytes": 4966884,
+      "subject": "1",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/ADL/01.mp4",
+      "git_blob_sha1": "fe7fe67df069d313d0ea18129c2685b4d212c65b",
+      "bytes": 11622498,
+      "subject": "2",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/ADL/02.mp4",
+      "git_blob_sha1": "fe7fc30f9ee1bb33f4066073adcb6d1438fab9fe",
+      "bytes": 11856629,
+      "subject": "2",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/ADL/03.mp4",
+      "git_blob_sha1": "47de4d6a2b02b984dbcafab95ca9be3e9850d832",
+      "bytes": 12178337,
+      "subject": "2",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/ADL/04.mp4",
+      "git_blob_sha1": "3a66525d449c6ff513fd1c20e64108c57039ce3d",
+      "bytes": 8300595,
+      "subject": "2",
+      "label": 0,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/Fall/01.mp4",
+      "git_blob_sha1": "6f308a3873d5768ea81b932d45a521e520368592",
+      "bytes": 6472725,
+      "subject": "2",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/Fall/02.mp4",
+      "git_blob_sha1": "1c18ba2fdc4b859beed605801450fc8694811be0",
+      "bytes": 8595129,
+      "subject": "2",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/Fall/03.mp4",
+      "git_blob_sha1": "a1fa1864112af8cf89f58a3d4c9c130065d562db",
+      "bytes": 7202590,
+      "subject": "2",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 2/Fall/04.mp4",
+      "git_blob_sha1": "9d4a8b01af9421c6502d43e150a15d62c0eadba3",
+      "bytes": 10581582,
+      "subject": "2",
+      "label": 1,
+      "split": "train"
+    },
+    {
+      "path": "Subject 3/ADL/01.mp4",
+      "git_blob_sha1": "54ae0c8c24fe1331684adede4aa78e78d9be1992",
+      "bytes": 8915311,
+      "subject": "3",
+      "label": 0,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 3/ADL/02.mp4",
+      "git_blob_sha1": "a15dfabd23790c9c02cb5b476cc3b10b40281c9f",
+      "bytes": 9386201,
+      "subject": "3",
+      "label": 0,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 3/ADL/03.mp4",
+      "git_blob_sha1": "2837ecbb2ea84ccbbb78edcffe81778c8fa7bbe9",
+      "bytes": 10102214,
+      "subject": "3",
+      "label": 0,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 3/ADL/04.mp4",
+      "git_blob_sha1": "67d22efbe35351a1e5659fb912aba445937e714e",
+      "bytes": 10300270,
+      "subject": "3",
+      "label": 0,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 3/Fall/01.mp4",
+      "git_blob_sha1": "63849f8c776ba8197a5df16f9e900bd97e9214be",
+      "bytes": 4135599,
+      "subject": "3",
+      "label": 1,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 3/Fall/02.mp4",
+      "git_blob_sha1": "dd39274c58c56a260cc947902ef2bf34b1320359",
+      "bytes": 6999116,
+      "subject": "3",
+      "label": 1,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 3/Fall/03.mp4",
+      "git_blob_sha1": "41daaee74ceb00e8db32f34525a57c704994f0b5",
+      "bytes": 5753609,
+      "subject": "3",
+      "label": 1,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 3/Fall/04.mp4",
+      "git_blob_sha1": "ce498c960dd528b498b5b328b7a4545b1b52e304",
+      "bytes": 5697448,
+      "subject": "3",
+      "label": 1,
+      "split": "validation"
+    },
+    {
+      "path": "Subject 4/ADL/01.mp4",
+      "git_blob_sha1": "7dbf0869841e3fed0814f8851ebacdca1268996d",
+      "bytes": 12882539,
+      "subject": "4",
+      "label": 0,
+      "split": "test"
+    },
+    {
+      "path": "Subject 4/ADL/02.mp4",
+      "git_blob_sha1": "0191212b9bab2146890cd74056e02356c9c84160",
+      "bytes": 11087188,
+      "subject": "4",
+      "label": 0,
+      "split": "test"
+    },
+    {
+      "path": "Subject 4/ADL/03.mp4",
+      "git_blob_sha1": "3b1105224422fb2bce42f0b1946dfd773cfda15f",
+      "bytes": 9430862,
+      "subject": "4",
+      "label": 0,
+      "split": "test"
+    },
+    {
+      "path": "Subject 4/ADL/04.mp4",
+      "git_blob_sha1": "77b141141434801e08bb7713ab2a6907712458d0",
+      "bytes": 13673909,
+      "subject": "4",
+      "label": 0,
+      "split": "test"
+    },
+    {
+      "path": "Subject 4/Fall/01.mp4",
+      "git_blob_sha1": "8765c6ffe2c26e5cabcaf828e0a3d58e972a7fb3",
+      "bytes": 1714708,
+      "subject": "4",
+      "label": 1,
+      "split": "test"
+    },
+    {
+      "path": "Subject 4/Fall/02.mp4",
+      "git_blob_sha1": "2574e2fddf4dd7ddef1bfb25311d78ea0fa40aeb",
+      "bytes": 1110158,
+      "subject": "4",
+      "label": 1,
+      "split": "test"
+    },
+    {
+      "path": "Subject 4/Fall/03.mp4",
+      "git_blob_sha1": "3076cb2d10c3effc103fc501434ed97ebd27ec75",
+      "bytes": 2421154,
+      "subject": "4",
+      "label": 1,
+      "split": "test"
+    },
+    {
+      "path": "Subject 4/Fall/04.mp4",
+      "git_blob_sha1": "2a220e381a4f59c315623c0c4ff3b28974c52757",
+      "bytes": 4877049,
+      "subject": "4",
+      "label": 1,
+      "split": "test"
+    }
+  ]
+}
