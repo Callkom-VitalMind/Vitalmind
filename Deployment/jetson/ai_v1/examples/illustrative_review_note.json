@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "assessment_state": "review_note_generated",
+  "summary": "The supplied oxygen-saturation readings decreased across the recorded interval, alongside a report of breathlessness. This short observation does not establish a cause or predict a future event.",
+  "key_findings": [
+    {
+      "statement": "The supplied SpO2 trend falls from 98% to 94% across 15 seconds.",
+      "evidence_refs": [
+        "/history/trends/0",
+        "/measurements/spo2"
+      ]
+    },
+    {
+      "statement": "Breathlessness is reported in the supplied context.",
+      "evidence_refs": [
+        "/context/symptoms"
+      ]
+    },
+    {
+      "statement": "Forearm skin temperature is 34.6 degC; pulse rate is 104 bpm.",
+      "evidence_refs": [
+        "/measurements/skin_temperature",
+        "/measurements/pulse_rate"
+      ]
+    }
+  ],
+  "limitations": [
+    "Only a short recorded interval is supplied.",
+    "ECG, PPG, interpreted audio, and camera analysis are unavailable.",
+    "Supplemental oxygen status and prior conditions are unknown."
+  ],
+  "follow_up_questions": [
+    "Is the patient receiving supplemental oxygen?",
+    "When did the reported breathlessness begin?"
+  ]
+}

@@ -1,3 +1,5 @@
+> **Continue VitalMind here:** [Current source, measured results and next steps — 20 November 2026](Resources/VITALMIND_CURRENT_HANDOFF.md). Full exported deployment: `Deployment/jetson/`. Read the source-profile and model-only-state notes before running anything.
+
 # VitalMind · Control D update
 
 Implementation and setup: [Code/CONTROL_D_MIGRATION.md](Code/CONTROL_D_MIGRATION.md).

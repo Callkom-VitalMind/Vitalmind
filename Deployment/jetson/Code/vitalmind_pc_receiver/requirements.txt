@@ -1,0 +1,7 @@
+# Keep NumPy 1.x for older Python/Jetson system OpenCV compatibility.
+numpy>=1.21,<2; python_version < "3.13"
+# NumPy 2.4 provides prebuilt packages for Python 3.13 and 3.14.
+numpy>=2.4,<3; python_version >= "3.13"
+pyserial>=3.5,<4
+sounddevice>=0.4.6,<0.6
+# OpenCV is installed through Ubuntu apt by setup_jetson.sh.

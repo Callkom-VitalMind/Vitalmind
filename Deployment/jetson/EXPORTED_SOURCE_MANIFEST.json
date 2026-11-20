@@ -1,0 +1,412 @@
+{
+  "source": "/mnt/ssd/vitalmind",
+  "export_date": "2026-11-20",
+  "scope": "Source/configuration/tests only; weights, recordings and evidence excluded",
+  "files": [
+    {
+      "path": "Code/CONTROL_D_MIGRATION.md",
+      "bytes": 7714,
+      "sha256": "f108bb75b84ec4c64c960b3b91f44788d8266083dbf4e79198f91845aaf5333d"
+    },
+    {
+      "path": "Code/CONTROL_D_VALIDATION.md",
+      "bytes": 1402,
+      "sha256": "9a2220e55003ef5471857cbf0f60aa9dff2fea2ae28b9dc912201d671d00593e"
+    },
+    {
+      "path": "Code/README.md",
+      "bytes": 7176,
+      "sha256": "8a402109eec1627fdfdb010bbeedafdfd9955323dca223166ad60a8796a596ba"
+    },
+    {
+      "path": "Code/audio_training/train_yamnet_head.py",
+      "bytes": 6286,
+      "sha256": "44cca0c4f2c8ab7c52f528347f3a431a6cbce9da628a9e91ca12a9b9d3e33294"
+    },
+    {
+      "path": "Code/audio_training/train_yamnet_rbf.py",
+      "bytes": 4049,
+      "sha256": "7a4cd9a4c0259a2dc32e5e661b850f29a56ab2c49118770e21894c337c4145f9"
+    },
+    {
+      "path": "Code/audio_training/tune_yamnet_head.py",
+      "bytes": 5721,
+      "sha256": "286b4df846d73494c7c00480844bcd85c37cd2aa0c537d730d7a2f4c2b66dc51"
+    },
+    {
+      "path": "Code/video_training/train_urfd.py",
+      "bytes": 7906,
+      "sha256": "2d9ceedc08e406e3cee5198160007f59615c1f3026983b02bdf9b88441a7c309"
+    },
+    {
+      "path": "Code/vitalmind_esp32/VitalMind_Audio_Node/VitalMind_Audio_Node.ino",
+      "bytes": 9688,
+      "sha256": "9b8c8b3e597053349da9fc2f494ead94f8cc896438069d46d08ab8f06e934a85"
+    },
+    {
+      "path": "Code/vitalmind_esp32/VitalMind_Biosignal_Node/ControlDBci.h",
+      "bytes": 1138,
+      "sha256": "ea08e6fa9725e91e40f1321194a33167196e70895e4daab7b02d2c6b73d854e8"
+    },
+    {
+      "path": "Code/vitalmind_esp32/VitalMind_Biosignal_Node/ControlDConfig.h",
+      "bytes": 624,
+      "sha256": "6d491280b4fc34bcd23c23f4d925269868435fa4931e51a4fc63253eef1ea6af"
+    },
+    {
+      "path": "Code/vitalmind_esp32/VitalMind_Biosignal_Node/VitalMind_Biosignal_Node.ino",
+      "bytes": 20840,
+      "sha256": "9542ec3c24c8b3fa1168acec6bc1daf065fa19e63c8dae089c97cceee639550c"
+    },
+    {
+      "path": "Code/vitalmind_esp32/tests/test_control_d_bci.cpp",
+      "bytes": 2450,
+      "sha256": "0bc43fb39bc3fe6e0e614ce04c87181487d580f419e73f0258d60b2eb3d9cb7b"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/BLUETOOTH_TEST.md",
+      "bytes": 1686,
+      "sha256": "8dbffb3debd7139693dff1144274ea28106ed832082ca9961ee5f714ff8f7258"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/CLOUD_SPEECH.md",
+      "bytes": 1686,
+      "sha256": "6042d320485240bfffc8474d0ae6de104bb6d421006496a0958baa16ba20caae"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/DASHBOARD.md",
+      "bytes": 2510,
+      "sha256": "a4722adb916db1dc4b244ce6ea395c24794934db81f2e1b3124e89d540b78dd7"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/JETSON_SETUP.md",
+      "bytes": 5716,
+      "sha256": "7a3d9802cccdf8964618553ad8bfa1b97cc488158170bbb2b3d6aab80e9e9fcc"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/USB_MICROPHONE.md",
+      "bytes": 7346,
+      "sha256": "a1c848a13571434d771c3d1f1c2ef1499b0edca8c41fc6300362aa9767696bc5"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/audio_preview.py",
+      "bytes": 3525,
+      "sha256": "f522ef377effb216e0730571c5dac2bb568c6644d8ad593c9de0ecdc6586889d"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/camera_analysis.py",
+      "bytes": 4210,
+      "sha256": "d7fcfc34fafcc712009cb65fcf1c11d32a83d96cb29434da257e383e38559764"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/camera_preview.py",
+      "bytes": 5336,
+      "sha256": "1512ce1df9664fa4495d0e16b70955ae68e67708d8bbd2e8ea6652b4e5eb8cb8"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/cloud_speech_test.py",
+      "bytes": 5389,
+      "sha256": "804f1b7e84d65f51361523b77a8a2b1b3338cabb32d49e7e47f9d4ec60b2c96b"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/continuous_review.py",
+      "bytes": 7384,
+      "sha256": "8632f0cbcabe594211a0df02655379fba0886c3f121e68c4d24acdbd27b2906f"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/dashboard.html",
+      "bytes": 20938,
+      "sha256": "d059a771371a5db10dfd1a5f0e701c6cb410bf8d00903af0b81a8598afb2514c"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/dashboard.html.pre-theme.bak",
+      "bytes": 12980,
+      "sha256": "a645c742ab2ccef8a9485c30883d4f3f700030786822fcf8f22fe504f86b8ae0"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/dashboard_server.py",
+      "bytes": 27688,
+      "sha256": "a840d1468c58ce999221e8016aab1faba3829b42208d0df48344a0c94a866391"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/dashboard_server.py.pre_review.bak",
+      "bytes": 14802,
+      "sha256": "2153135fa4199616147932233e73796f37a5ce81c8d52c95016fff565f240257"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/export_audio_wav.py",
+      "bytes": 4470,
+      "sha256": "74c7dba8d61803d2f81498c34946b318af0227a3c889bd36064ec7de41a645e3"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/health_sound_classifier.py",
+      "bytes": 30269,
+      "sha256": "f57588d6d034825da0eb7638fdde3d3f10ea09170653ad69513ea451afc77af3"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/processed_vitals.py",
+      "bytes": 6490,
+      "sha256": "a5d3005159f856232e522211109b4d76e11a6e2515b59e653e684d5a3f07b91f"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/realtime_asr_demo.py",
+      "bytes": 10325,
+      "sha256": "a0e391f458b7715e9c114d9b6f3f99fa315696243fce9568944f653cd9c205f9"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/receive_vitalmind.py",
+      "bytes": 36838,
+      "sha256": "0327eb8daca158c494facd5fcee0dde71f346c6652c764ca31792b6b72cccb9e"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/requirements-speech.txt",
+      "bytes": 63,
+      "sha256": "cb5fb8bd25c1099b8fbc499465543b675b9680ed697053d86e086a0908500ac4"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/requirements.txt",
+      "bytes": 317,
+      "sha256": "31786eabb7403533ec4e4c2173a77df5dc859a2346e59b2f60c417c386f0c832"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/review_scheduler.py",
+      "bytes": 3315,
+      "sha256": "4ed4e6618f260d4c00d7c189aff0feb90004bd8fb013d2448278107be9dea2cb"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/setup_audio_training.sh",
+      "bytes": 2606,
+      "sha256": "f4b1d8a0dd37fbbec8db37fdd9b8bfeae9becd79922da39c4fa64ac23416c10f"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/setup_jetson.sh",
+      "bytes": 664,
+      "sha256": "e3a837c9d197e6428230c986797c8e0147ff4aeefb838152aeb8a46c320bfc26"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/setup_jetson_camera.sh",
+      "bytes": 590,
+      "sha256": "2e6953393b4eeadf3f5c6cff9a60f5aa11f7dfe9d09bf0a1e2617dbebbba8915"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/tests/test_audio_playback.py",
+      "bytes": 8403,
+      "sha256": "85646a8d44b8af5d42e05c49faa441751e64d52df4fa0e901aeb67d64c6d6c92"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/tests/test_camera_dependencies.py",
+      "bytes": 928,
+      "sha256": "44451a98c7f8839a472cf7436030c66e96537948ae43873aed2a2e99afc5a31c"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/tests/test_control_d_vitals.py",
+      "bytes": 12918,
+      "sha256": "cc416f94c83650de0071c09554d0fb25cc6f766d249486c73a26fd69026277d5"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/tests/test_usb_audio.py",
+      "bytes": 11290,
+      "sha256": "e7d4b4817d5aad4d8223aaf238ea4c6520c3b2173414fbfd2415e1f20aae67fa"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/train_whisper.py",
+      "bytes": 9955,
+      "sha256": "a2611d222f164f5db41c80cb3d78785f0f5e42ba2297fc84c6f9705157cf21e0"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/usb_audio.py",
+      "bytes": 8763,
+      "sha256": "75916c612b9d69bf75eaa9a9eeb81f042150e59978336ec6b5b0acef585dfabb"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/vitals_processing.py",
+      "bytes": 1932,
+      "sha256": "d915b339e2d741d26ff33f63090dfc5c73b276b93bcb5fc077b991de6e1f8b38"
+    },
+    {
+      "path": "Code/vitalmind_pc_receiver/voice_chat.py",
+      "bytes": 14572,
+      "sha256": "fba005984c4935e665d770e3e7c80dabde26521cbb5102e13f0d40220affaae0"
+    },
+    {
+      "path": "DIRECT_DASHBOARD_ACCESS.md",
+      "bytes": 2200,
+      "sha256": "36c20fc7bb75da16130b35df2f275f05da0c10342499134b980b9be30f6c8b86"
+    },
+    {
+      "path": "JETSON_IMPLEMENTATION_STATUS.md",
+      "bytes": 49572,
+      "sha256": "0bc7f31d7b0be48b708cd563819589f2d96f3e4c5fcdf2ba5eac31df0539e457"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2263,
+      "sha256": "40dcce641249cef8d98036c89c75d4c4b8e69546523ac176d8579c8b04953926"
+    },
+    {
+      "path": "VOICE_CHAT_RUNBOOK.md",
+      "bytes": 4898,
+      "sha256": "ab787081eb3c6c362cd2cff95c2c5872bc783ce8dca50e599239ba03ed379d4f"
+    },
+    {
+      "path": "WINDOW_REVIEW_RUNBOOK.md",
+      "bytes": 4186,
+      "sha256": "c62457239c4c599bdc7c42ea051f84dcdc5aab240fb24d015fb43b13183daa7f"
+    },
+    {
+      "path": "ai_v1/README.md",
+      "bytes": 6604,
+      "sha256": "0ef30a793c7d03b83d3eedf70707e3430a26488a005c806c2a4ea46947d12d93"
+    },
+    {
+      "path": "ai_v1/SCHEMA_GUIDE.md",
+      "bytes": 11970,
+      "sha256": "9432e994500ddc524953468667521c1c7148f24d831ba82e8c824623444264fd"
+    },
+    {
+      "path": "ai_v1/examples/all_missing.json",
+      "bytes": 2261,
+      "sha256": "39d86c501444a4bbb8c84c3d21b2b774b39b13a05975dccf79a748db7fe0e229"
+    },
+    {
+      "path": "ai_v1/examples/audio_pending.json",
+      "bytes": 2252,
+      "sha256": "037a9ac1d877df0fb072c183bd0783b5e4f32fade9916ab941c1602e0472275e"
+    },
+    {
+      "path": "ai_v1/examples/complete.json",
+      "bytes": 2246,
+      "sha256": "3d4c38d2a8d62752313c3a4df46605883f4f8e8fcd0e138274c7090f7520f09e"
+    },
+    {
+      "path": "ai_v1/examples/context_and_trend.json",
+      "bytes": 2618,
+      "sha256": "c7696ca9af7ec54c728481f2c1e3f0a0067c84f5b8ae60d7645642176592337d"
+    },
+    {
+      "path": "ai_v1/examples/illustrative_review_note.json",
+      "bytes": 1208,
+      "sha256": "c6a1f685ee68368a2c42c152ede1279446ee5a0d1d7d36df60735995b42b9e7e"
+    },
+    {
+      "path": "ai_v1/examples/missing_spo2.json",
+      "bytes": 2258,
+      "sha256": "68766edd6035ba448a6fdf33869eeb952790ff3c4529da0ea170e5b5d847a441"
+    },
+    {
+      "path": "ai_v1/input.schema.json",
+      "bytes": 27476,
+      "sha256": "139593f50c175ec0a6e38b151f3315ec9f7d8744167521b5a960515f7bff6048"
+    },
+    {
+      "path": "ai_v1/requirements.txt",
+      "bytes": 19,
+      "sha256": "44ff0dc2f1e40311b8239e83146749ab9d9cee2a650e699f5464755d552ee20d"
+    },
+    {
+      "path": "ai_v1/review_note_output.schema.json",
+      "bytes": 1401,
+      "sha256": "8a6435ea33b520e10602436defc34657daf0cbce5d310d45092751bb32251c3d"
+    },
+    {
+      "path": "ai_v1/review_window.py",
+      "bytes": 23667,
+      "sha256": "0a4e4db2e25dc5e3be8f6052fb366cc1cc88f428389e70e6eb94fe4c7ba73480"
+    },
+    {
+      "path": "ai_v1/test_review_window.py",
+      "bytes": 13447,
+      "sha256": "afe3bf339d260afd8ab252ef5f01e8a2c51582514c2483777c17241b1d795a08"
+    },
+    {
+      "path": "models/Modelfile",
+      "bytes": 85,
+      "sha256": "27ce252b9f4daf02138ff8db8ae3e791a094d3a2a2e364d9cbd051459eb36f6a"
+    },
+    {
+      "path": "review_guard.py",
+      "bytes": 1421,
+      "sha256": "68ef89f4579b66c421ad30387650f8829b801edb884778d7f4c0bf98fe4491be"
+    },
+    {
+      "path": "review_live_window.py",
+      "bytes": 5954,
+      "sha256": "5f5a4ea9c099c261a00bbbe4d01de24e612e3862d32591555c427f0113b348a1"
+    },
+    {
+      "path": "run_dashboard_lan.sh",
+      "bytes": 3306,
+      "sha256": "f0544bbed70fab0b99d4d5d1e0d199fe231eb88463365494063ae8dab0308ac2"
+    },
+    {
+      "path": "run_review.py",
+      "bytes": 825,
+      "sha256": "7be065a9fd46f2c57436fc4c8eebba48ae45efd48a14181bc0cd3e588aa82105"
+    },
+    {
+      "path": "run_review_strict.py",
+      "bytes": 1671,
+      "sha256": "c6b4db62905843aa9e808e2943af79acacfb34094d1fde50202a6491901147b6"
+    },
+    {
+      "path": "test_chat_reply_format.py",
+      "bytes": 3032,
+      "sha256": "3bf55d28b7b436b9c8b86d60ecdef9e2c8c989fcd7bae6b432a0e2c266e7f225"
+    },
+    {
+      "path": "test_chat_sensor_context.py",
+      "bytes": 4082,
+      "sha256": "f2333cb227368f07b760c562def95a23fbf99c53eeca0b733669e51b88e27d24"
+    },
+    {
+      "path": "test_dashboard_endpoint.py",
+      "bytes": 1673,
+      "sha256": "4c06fb6d20e00321c800ebebea9e24caa035264f4e39f3d4dcda637680ee7086"
+    },
+    {
+      "path": "test_review_collector.py",
+      "bytes": 2196,
+      "sha256": "1c9540320b09e1fe819f537f80ad07626e89e4543a5f3dae2960da1e1eea24f0"
+    },
+    {
+      "path": "test_review_guard.py",
+      "bytes": 984,
+      "sha256": "3ec50588689d0544d4af65bb73c1cf353ae5cad3b6aec51381a6bd8f38026ef4"
+    },
+    {
+      "path": "test_voice_chat.py",
+      "bytes": 3020,
+      "sha256": "66b1e482d0e2a90ef5707761d6fca4a3c1952e7a30a5a4d885685daa6864fb10"
+    },
+    {
+      "path": "test_voice_http.py",
+      "bytes": 1863,
+      "sha256": "55ae79e5b1cb0c2e3f26825a4cdd1934b158144d4d5a092ea0de5ad7ede0ebaa"
+    },
+    {
+      "path": "test_window_adapter.py",
+      "bytes": 3196,
+      "sha256": "057e4371295b0bcb8aad0e6fe3ae2f0326d4e80c54fc1e1263af4ec5364ef789"
+    },
+    {
+      "path": "tools/evaluate_model.py",
+      "bytes": 1134,
+      "sha256": "8cbf466397721c362c7374315da656fc2e5eb2cc56116ebf50905193aa546e18"
+    },
+    {
+      "path": "tools/setup_model.sh",
+      "bytes": 1137,
+      "sha256": "171b446e37bf67bebcaa1a0f60461ebb934cd19992570a0f53b27604e0a65ae5"
+    },
+    {
+      "path": "tools/start_model.sh",
+      "bytes": 955,
+      "sha256": "b20e741406b805dca9e8716d57bcbafff2bd0205cd0eb7e134d722108f091e41"
+    },
+    {
+      "path": "window_adapter.py",
+      "bytes": 5254,
+      "sha256": "2a9eeb95d9fedcfc8350495a35d3d7311d4d03a37d7fed8ed2cc82b8b03a62d9"
+    }
+  ]
+}

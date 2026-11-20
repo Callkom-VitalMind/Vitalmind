@@ -1,10 +1,22 @@
+> **Latest authoritative handoff:** [20 November checkpoint](Resources/VITALMIND_CURRENT_HANDOFF.md). Earlier entries below are historical and superseded where noted.
+
 # VitalMind Jetson implementation status
 
 **Handoff updated:** 12 November 2026. **Latest actual hardware session:** 12 November 2026. Earlier detailed results below remain historical unless explicitly refreshed here.
 
 This repository report combines the original 8 November offline handoff with the verified 12 November session. It is **not** the complete Jetson append-only report. Four actual source files were recovered; the complete deployed application and private evidence still require export.
 
-## Latest continuation checkpoint — 12 November
+## Laptop development — 18 November 2026
+
+Local change to the root acquisition dashboard. In preview mode a serial disconnect or clock-sync failure invalidates ESP32 readings immediately. The same worker retries the port and repeats its normal clock handshake after a three-second wait. Audio and camera keep their independent workers. Recording retains its existing stop-on-error behavior. The captured SSD source is a separate version and still needs reconciliation before deployment.
+
+45 receiver software tests passed on the laptop, including simulated disconnect/recovery, microphone frame ingestion during the outage, recording stop behavior and a loopback HTTP check. Physical radio reconnection, camera continuity and Jetson runtime are pending. Next board test: disconnect the ESP32 during combined preview, confirm live audio and advancing camera frames throughout, then restore power and check for fresh readings after clock sync.
+
+### Camera model baseline (workspace only)
+
+Added optional OpenCV 4 HOG/SVM people detection to camera preview and an offline video replay CLI. The model processes sampled frames; the current AI-v1 camera field remains capture-only. The dashboard serves counts and source timestamps under camera.analysis. Replay on a three-second constructed clip (black, OpenCV basketball sample, black) returned 0, 1, 0 detections at seconds 0, 1, 2 with OpenCV 4.14.0 on the laptop. All 47 receiver tests passed. Jetson performance, actual USB video and detection accuracy for seated or occluded subjects remain unmeasured. Next: evaluate representative labelled clips and align the accepted observation stream with five-second audio and sensor windows. See [camera usage](Code/vitalmind_pc_receiver/DASHBOARD.md).
+
+## Historical continuation checkpoint — 12 November
 
 - Pulled upstream `f2ec5ce2552f06b2df922049e84f5e2a24992d25` (`change ds18b20 temperature sensor to tmp117`) before this update. The incoming ZIP was byte-identical to the local untracked ZIP; preserved it before fast-forwarding. Existing upstream files/history are retained.
 - **Two source versions need reconciliation:** root `Code/` is the latest upstream ESP32/TMP117 acquisition code; the SSD deployment contains the newer voice/chat/review work with its earlier temperature handling. Four byte-exact deployed files are preserved separately in [the partial recovery](Resources/jetson_handoff/recovered_source_20261112/README.md), with hashes. Do not overlay the incomplete snapshot onto the upstream code or deploy an older receiver over the complete SSD project.
@@ -125,3 +137,205 @@ The producer-to-review bridge was updated to discover the active LAN bind addres
 ## Documentation provenance and AI assistance
 
 The user asked to implement VitalMind step by step inside the SSD `vitalmind` folder, keep a viva/problem log, enable local voice conversation, attach current sensor values and allow direct Jetson dashboard access. Codex assisted with code, deployment and checks in those terminal sessions. This offline handoff was also prepared with Codex from the recorded work and repository inspection. No public chat link is available. Full private conversation logs, passwords, recordings, model weights and unrelated owner information are not included.
+
+## 20 November 2026 — local next-milestone checkpoint
+
+See Resources/NEXT_IMPLEMENTATION_PLAN.md for changes, blockers and next actions.
+Added bounded latest-only review worker, offline ASR WER evaluator and model
+capability probe. Restored USB microphone support removed upstream, preserving
+TMP117 firmware. Four new software checks passed. Live SSH capability probe
+confirmed running MedGemma has no advertised image support. No model training,
+remote deployment, installation or GitHub push performed. Hardware acceptance
+and clinical validation of these changes remain pending.
+
+Validation: all 51 receiver software tests passed in the laptop test environment,
+including the loopback HTTP test. This does not establish Jetson hardware or
+clinical performance.
+
+## 20 November — sensor acceptance and laptop-only recovery
+
+Read Resources/LAPTOP_OFFLINE_HANDOFF.md and its private local package README.
+Recovered 72 actual deployed files, test evidence/results, Whisper source, both
+model weights (matching SHA256), laptop CPU Whisper build, persistent local venv.
+47 exported application tests pass on Jetson and laptop. CPU model-load/synthetic
+silence smoke passes; not speech accuracy. No training performed.
+
+Receiver rebound R7 10.75.35.206 and resynchronized Bluetooth: prior ~570s ESP32
+age became subsecond. TMP117 invalid even with packets; user confirms ESP32
+GPIO21/22 wiring; debug-port read denied without sudo. No physical root cause
+confirmed. Audio initially mono44100 and camera ~5FPS; 15s speech attempt returned
+[MUSIC PLAYING], not the requested sentence. USB mic/camera then stopped and all
+external USB devices/hub disappeared from lsusb. No usable test WAV recovered.
+ECG not deliberately tested. Pending hub reconnection, debug inspection and real
+speech/video/temperature retest. No sufficient labelled training corpus exists.
+Project model server left unchanged, dashboard running with visible faults.
+Private weights/evidence/env/build are Git-ignored; nothing pushed.
+
+## Confirmed USB controller failure (20 November, later check)
+Kernel journal reports at 02:59:29: `xHCI host controller not responding,
+assume dead` and `HC died; cleaning up`. USB peripherals and internal Bluetooth
+were disconnected together. This explains why moving microphone/camera directly
+to Jetson ports did not restore detection. The trigger (power, driver, device or
+other fault) is not established. Earlier hub-only suspicion is superseded by this
+controller-level evidence. Recovery/reboot has not been performed. Preserve work
+and coordinate reboot; re-enumerate sensors and resync Bluetooth afterward.
+TMP117's earlier invalid readings remain a separate unresolved issue.
+
+## Latest checkpoint — recovered after power cycle (20 November 2026)
+
+This supersedes the earlier USB-disconnected checkpoint. Reconnected by verified
+R7 SSH at sarcs@10.75.35.206. USB hub/devices and Bluetooth returned after power
+cycle. Started project Ollama on loopback11435 and dashboard on
+http://10.75.35.206:8000. Restored paired ESP32 RFCOMM binding/temporary user ACLs
+with user-entered sudo; installed nothing. Owner Ollama11434 unchanged.
+
+Actual hardware evidence: fresh TMP11725.953–26.008C, raw counts3322–3323 seen
+in USB debug; microphone USB PnP mono44100Hz, latest ~44081 samples/s; camera
+640x480 ~5FPS, zero read failures in final snapshot. A timestamp-overlap fault
+recovered once; sustained fault-free acquisition is NOT established. ECG excluded
+from deliberate tests. Control D initially supplied fresh77bpm/99%, and the
+reviewed historical window contained80bpm/98%; it was disconnected again at the
+final check. Keep stale/disconnected values null rather than reusing that history.
+
+Second spoken test returned: "Microphone test 1 2 3 4 5 6 7 8 9 10" in~2.34s
+transcription time, demonstrating a real spoken transcript after recovery. This
+is not a WER score: human reference has not been confirmed. Saved six bounded
+5s audio previews and six camera frames with retrieval timestamps/header metadata
+under the private laptop package reboot_capture/. These preview clips were
+retrieved after the spoken transcript completed; do not assume they contain the
+whole spoken utterance. Adjacent5s previews sampled~3s apart overlap; never split
+these across training/test or treat them as independent synchronized clinical
+examples. No adequate labelled clinical training dataset exists. No training done.
+
+Implemented/deployed continuous_review.py and review_scheduler.py as opt-in
+modules without replacing receiver/dashboard code. One active job, one replaceable
+pending window, evidence-age admission, no duplicate consecutive window jobs,
+bounded dashboard payload, fault/demo holds, bounded subprocess and process-group
+shutdown, atomic status counters. Default adapter-only; inference explicit.
+Acquisition-only8s run adapted2 actual finalized windows, no failures. Exactly
+one --infer --max-jobs1 live review completed and passed targeted checks:
+"Pulse rate is80bpm and SpO2 is98%. Skin temperature is missing."
+Model inference59.156s; total callback~60.28s. This is historical evidence, not a
+current reading. Ollama API reported size3336600287 bytes and size_vram1107726171
+bytes at inspection; these backend-reported numbers are not whole-device peak
+RAM/energy profiling. Five research pilots remain unrun.
+
+TMP117 reaches the dashboard but existing medical adapter intentionally leaves
+skin_temperature null until placement/site semantics are verified; do not silently
+rename ambient/contact electronics temperature as body/skin temperature.
+New bridge was stopped after its bounded checks; dashboard/model remain running.
+47 recovered application tests passed on Jetson; local receiver/bridge suite55
+passed. No clinical validation, sustained reliability or accuracy gain claimed.
+
+Next: confirm temperature placement, add correct temperature-window semantics,
+validate missing/stale/reconnect behavior, collect human-labelled session-separated
+speech/video, measure ASR WER/task accuracy, then decide if fine-tuning is needed
+and feasible. Do not fine-tune from synthetic fixtures or this tiny smoke sample.
+
+## YAMNet transfer-learning experiment — 20 November 2026
+
+Archived superseded health_sound_model.pkl under Jetson
+rollback/retired_health_classifier_20261120 with original SHA256. MedGemma,
+Whisper tiny.en/small.en and official YAMNet preserved. No package installed.
+Added Code/audio_training/train_yamnet_head.py. Uses the pre-existing isolated
+LiteRT runtime and real ROAR manifest/cached NPZ crops; verifies source hashes
+and fixed YAMNet artifact hash. Frozen 1024D reduce_mean features, averaged over
+complete blocks, feed a balanced L2 logistic head. Base network weights unchanged.
+Train5 subjects/120 clips; compare10 separate subjects/238 clips. Mean/std fit on
+training only. Fixed L2=1 and threshold0.5; no test-driven search. Protocol written
+before extraction. These comparison participants were already evaluated in prior
+work: not a new untouched acceptance set. No actual-mic or clinical guarantee.
+
+Initial run failed on float64 input; preserved failed log, explicitly cast float32,
+and reran to a new unique directory. Completed in13.25s. Candidate TP51 FN8 FP25
+TN154, precision0.6711, recall0.8644, F1=0.7556. Original YAMNet max-score0.05:
+TP49 FN10 FP26 TN153, precision0.6533, recall0.8305, F1=0.7313. Candidate still
+flags16/60 throat-clearing controls and9/59 laughter controls. Training fit100%
+indicates overfitting risk; no statistical significance established. Candidate
+artifact yamnet_cough_head.npz and metrics/protocol/predictions/features saved in
+Jetson training_runs; not enabled in live dashboard. No GitHub push.
+
+Next: recover microphone overflow acquisition and do independently labelled,
+session-separated actual-mic cough/throat-clearing/speech/noise acceptance before
+promotion. Do not repeatedly tune against the exposed comparison set.
+
+## Offline video/fall research and training — 20 November 2026
+
+User removed sensors and requested model-only work. Stopped project dashboard
+and continuous-review workers; confirmed R7 port8000 closed. No sensor capture
+started. Existing owner services unchanged.
+
+GitHub handoff contains camera preview/person baseline, no trained fall model.
+Researched official MoveNet docs/model card, Ultralytics pose docs, URFD academic
+source and UP-Fall paper. Practical first baseline: frozen MoveNet17-keypoint pose
+plus a small temporal-summary classifier; alternative YOLO pose requires new
+runtime/export acceptance, Thunder should be compared for accuracy. No universal
+best model is established. Full video transformer training not selected as first
+baseline on this8GB shared Jetson.
+
+Old Google download endpoints403/404; original NXP-published MoveNet Lightning
+int8 artifact downloaded from
+https://huggingface.co/nxp/movenet-imx/resolve/main/original_model/movenet_quant.tflite
+Jetson models/video/movenet_lightning_int8.tflite, SHA256
+cd7cc22fa946e5d146a7b98d496853e1923e22828d3972d579973f27f91bb105.
+Existing isolated LiteRT runtime loads/executes it with input1x192x192x3 uint8 and
+output1x1x17x3. Actual URFD RGB smoke on first/middle/last frames succeeded; final
+floor posture had low torso confidence(~0.20–0.25), not validated detection.
+No package installed on Jetson.
+
+Implemented/deployed Code/video_training/train_urfd.py. Bounded two-worker download
+of70 original camera0 RGB sequences (30 falls/40ADL),300MiB per archive cap,
+20GiB free-space floor, archive hashes, no depth/IMU used. Dataset academic
+CC-BY-NC-SA4.0: https://fenix.ur.edu.pl/~mkepski/ds/uf.html
+Fit target is an OFFLINE whole-sequence fall-containing-video classification
+baseline. Uniform32-frame sampling uses the whole sequence and is not a causal
+live fall alarm or localized fall-onset detector. Train/validation/test separate
+entire recordings by sequence id; subject identity separation UNVERIFIED, so no
+unseen-person generalization claim. No frame-level split leakage. Low pose
+confidence causes exclusion/abstention, with rejected positive test sequences
+counted as missed in an explicit metric. Training-only normalization, fixedL2
+logistic model, validation-only threshold choice. Fit uses temporal pose summaries,
+not fine-tuning MoveNet weights. Pose-feature shape/missingness/metric synthetic
+software checks passed; not accuracy evidence.
+
+Background job launched, path stored in runtime/video_training_output.txt, PID
+runtime/video_training.pid, log runtime/video_training.log. At this checkpoint,
+data download/preparation remains IN PROGRESS; no trained fall classifier or
+accuracy result claimed. Model weights and source are on Jetson. No live deployment,
+GitHub push, reflash or owner service changes performed.
+
+Next: inspect download/training failures and results/coverage on all test clips;
+compare a posture-rule baseline, Thunder and temporal head; add causal sliding
+windows plus event annotations and tracking/quality abstention before calling it
+fall detection. Evaluate independently on another licensed dataset (UP-Fall RGB
+subset with subject IDs or Le2i terms/access), not entire UP-Fall812GB download.
+Measure missed falls, false alerts/hour, detection delay, lying/sitting/bending
+confounders, CPU/RAM and sustained latency. Do not ask users to perform falls.
+Eventually fuse event timestamps/quality with actual same-session sensors and feed
+structured evidence to MedGemma. Do not fabricate synchronization by pairing URFD
+video and ROAR audio from unrelated people. Five brief pilots remain separate.
+
+## Narrowed model-only scope — 20 November 2026
+
+User requested only video-model download and audio training. Stopped video
+training/download PID54101 with SIGTERM after verifying its exact script argv;
+retained downloaded data and models/video/movenet_lightning_int8.tflite. No further
+video training performed. No dashboard/sensor restart, package install or GitHub
+push. Added tune_yamnet_head.py and ran six regularization choices with five-fold
+leave-one-participant-out on only the five original ROAR tuning participants;
+fold-specific normalization and validation-only threshold selection. Cached frozen
+YAMNet features reused; base network not fine-tuned. Synthetic numerical checks
+passed. Optimization took0.42s, excluding staging and prior feature extraction.
+
+CV selected L2=.1,threshold=.3. On the previously exposed238 comparison clips,
+TP54 FN5 FP40 TN139: precision57.45%,recall91.53%,F1=.7059. This is WORSE balanced
+performance than earlier head (TP51 FN8 FP25 TN154, precision67.11%,recall86.44%,
+F1=.7556). Kept earlier head as preferred offline candidate, not live deployment.
+Saved it and frozen base under Jetson models/audio/ with checksums and metadata;
+preserved tuning results separately. No claim of universal best accuracy or new
+independent acceptance. Actual-microphone labelled acceptance and more diverse
+negative recordings are needed before further improvement claims.
+
+## Final bounded audio search and publication checkpoint
+
+Added participant-grouped RBF head experiment: precision54.55%,recall91.53%,F1=.6835 on previously exposed comparison clips. Worse than preferred linear head; not promoted. Preferred remains precision67.11%,recall86.44%,F1=.7556,offline only. Video job stopped, MoveNet downloaded only. Public aggregate table and exact deployed source exported for teammate continuation; no private model/data assets included.

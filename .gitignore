@@ -6,3 +6,20 @@ __pycache__/
 *.pyc
 
 Code/vitalmind_pc_receiver/speech_sessions/
+
+# Private offline export: model weights, device evidence and local runtimes
+/Resources/laptop_handoff_20261120/
+
+# Model artifacts and private experiment data
+training_runs/
+training_data/
+*.tflite
+*.gguf
+*.safetensors
+*.pkl
+Deployment/jetson/runtime/
+Deployment/jetson/evidence/
+Deployment/jetson/rollback/
+Deployment/jetson/models/ollama/
+Deployment/jetson/models/*.bin
+Deployment/jetson/.venv/

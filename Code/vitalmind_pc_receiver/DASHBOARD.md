@@ -22,3 +22,24 @@ Display buffers are bounded; audio waveforms are subsampled independently of pla
 
 ## AI assistance
 Codex assisted with the optional live receiver hooks, dashboard server, browser page, and verification. User prompts: “lets implement one by one”, following the request for a Jetson Orin Nano dashboard receiving ESP32 data through Bluetooth. Hardware behavior remains to be verified on Jetson.
+
+### Optional camera person detection (workspace prototype)
+
+Use a Python environment with OpenCV 4.x and its HOG people detector.
+From this directory, add `--camera 0 --camera-people` to the normal dashboard
+command. The capture worker and preview use one camera handle. A second worker
+samples the newest JPEG at most once per second, downscales to fit 640×480 and
+runs the pretrained OpenCV HOG + linear SVM full-body detector. It keeps one
+result. The source timestamp is the Jetson host time immediately after capture.
+Missing, failed or expired frames give no current detection count. A count of
+zero means the detector returned no boxes in that sample. Seated subjects,
+occlusion and close-ups need separate evaluation.
+
+On a laptop, run `python camera_analysis.py clip.mp4` with a constant-frame-rate
+video to print timestamped JSON lines. Replay time is relative to the clip start.
+The dashboard exposes live results under `/api/live → camera.analysis`.
+AI-v1 accepts camera capture metadata only. A future adapter should join each
+sample to the corresponding five-second interval, evaluate detector performance
+on representative footage and version the evidence contract before sending
+visual observations to MedGemma. Keep image-based or clinical interpretation
+outside this detector's scope.

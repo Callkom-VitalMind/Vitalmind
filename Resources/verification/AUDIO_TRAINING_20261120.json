@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-20",
+  "task": "ROAR clip-level cough detection",
+  "base": "frozen official MediaPipe YAMNet float32 TFLite",
+  "base_sha256": "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf",
+  "dataset": "EPFL ROAR v1, Zenodo7562332",
+  "train": {
+    "participants": 5,
+    "clips": 120
+  },
+  "comparison": {
+    "participants": 10,
+    "clips": 238
+  },
+  "experiments": [
+    {
+      "name": "original YAMNet max-block score",
+      "threshold": 0.05,
+      "tp": 49,
+      "fn": 10,
+      "fp": 26,
+      "tn": 153,
+      "precision": 0.6533333333333333,
+      "recall": 0.8305084745762712,
+      "f1": 0.7313432835820896
+    },
+    {
+      "name": "preferred balanced linear head",
+      "threshold": 0.5,
+      "L2": 1,
+      "tp": 51,
+      "fn": 8,
+      "fp": 25,
+      "tn": 154,
+      "head_sha256": "66cbb398b5f8c1cbb9d4328cf7320e193b5b1eacffc53c4fd12babc6e8148a63",
+      "precision": 0.6710526315789473,
+      "recall": 0.864406779661017,
+      "f1": 0.7555555555555555
+    },
+    {
+      "name": "LOSO tuned linear head",
+      "threshold": 0.3,
+      "L2": 0.1,
+      "tp": 54,
+      "fn": 5,
+      "fp": 40,
+      "tn": 139,
+      "precision": 0.574468085106383,
+      "recall": 0.9152542372881356,
+      "f1": 0.7058823529411765
+    },
+    {
+      "name": "LOSO RBF head",
+      "threshold": 0,
+      "gamma_factor": 0.1,
+      "penalty": 0.01,
+      "tp": 54,
+      "fn": 5,
+      "fp": 45,
+      "tn": 134,
+      "precision": 0.5454545454545454,
+      "recall": 0.9152542372881356,
+      "f1": 0.6835443037974683
+    }
+  ],
+  "limitations": [
+    "Comparison participants previously exposed in earlier experiments; not a fresh acceptance set",
+    "Training normalization fit only on training data; grouped CV fits normalization per fold",
+    "Later heads selected on original five tuning participants only, not comparison labels",
+    "No significance claim, actual-microphone acceptance, event counting or clinical validation",
+    "No weights/dataset/private per-clip predictions included"
+  ],
+  "deployment": "Preferred candidate only, not live cough inference"
+}

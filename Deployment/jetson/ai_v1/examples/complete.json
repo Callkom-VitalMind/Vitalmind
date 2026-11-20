@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "window": {
+    "id": "fictional_001",
+    "session_id": "fictional_session",
+    "end_time_utc": "2026-10-20T14:00:05Z",
+    "duration_s": 5
+  },
+  "context": {
+    "age_years": null,
+    "symptoms": null,
+    "known_conditions": null,
+    "on_supplemental_oxygen": null,
+    "source": null
+  },
+  "measurements": {
+    "spo2": {
+      "value": 98,
+      "unit": "percent",
+      "source": "control_d_oximeter",
+      "status": "present",
+      "quality": "not_assessed",
+      "age_s": 0.4
+    },
+    "pulse_rate": {
+      "value": 76,
+      "unit": "bpm",
+      "source": "control_d_oximeter",
+      "status": "present",
+      "quality": "not_assessed",
+      "age_s": 0.4
+    },
+    "skin_temperature": {
+      "value": 34.6,
+      "unit": "degC",
+      "source": "TMP117",
+      "status": "present",
+      "quality": "not_assessed",
+      "age_s": 0.4,
+      "site": "forearm_skin"
+    }
+  },
+  "signals": {
+    "ecg": {
+      "source": "AD8232",
+      "available": false,
+      "quality": "not_assessed",
+      "sample_rate_hz": null,
+      "coverage_fraction": null,
+      "processing_status": "not_run",
+      "processor_id": null,
+      "features": {
+        "heart_rate_bpm": null,
+        "detected_beats": null
+      },
+      "findings": [],
+      "leads_off": null
+    },
+    "ppg": {
+      "source": "MAX30102",
+      "available": false,
+      "quality": "not_assessed",
+      "sample_rate_hz": null,
+      "coverage_fraction": null,
+      "processing_status": "not_run",
+      "processor_id": null,
+      "features": {
+        "pulse_rate_bpm": null
+      },
+      "findings": []
+    },
+    "audio": {
+      "source": "usb_microphone",
+      "available": false,
+      "quality": "not_assessed",
+      "sample_rate_hz": null,
+      "coverage_fraction": null,
+      "processing_status": "not_run",
+      "processor_id": null,
+      "features": {
+        "cough_event_count": null
+      },
+      "findings": [],
+      "channels": null
+    },
+    "camera": {
+      "source": "usb_or_csi_camera",
+      "available": false,
+      "quality": "not_assessed",
+      "frames_available": null,
+      "processing_status": "not_run"
+    }
+  },
+  "history": {
+    "available_duration_s": 0,
+    "trends": []
+  }
+}

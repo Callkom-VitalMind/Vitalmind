@@ -1,0 +1,2 @@
+# Preserve the exported Jetson snapshot byte-for-byte, including original CRLF.
+Deployment/jetson/** -text -whitespace

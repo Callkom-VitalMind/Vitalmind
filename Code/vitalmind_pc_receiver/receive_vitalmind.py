@@ -1,4 +1,4 @@
-"""Receive local SPP streams: Control D processed HR/SpO2, raw ECG/temperature/audio.
+"""Receive USB microphone and/or SPP streams: Control D HR/SpO2, ECG/temperature.
 
 The biosignal protocol is schema v2. Raw PPG packets are rejected and never stored.
 Device readings retain their BLE-receipt timestamps, source, validity and IDs in
@@ -23,6 +23,7 @@ import numpy as np
 import serial
 from processed_vitals import ProcessedVitals, validate_packet
 from vitals_processing import Tmp117Reading, parse_tmp117
+from usb_audio import add_audio_arguments, validate_audio_arguments, usb_audio_worker
 
 AUDIO_MAGIC = b"AUD2"
 AUDIO_HEADER = struct.Struct("<IBBBBBBHIQIHH")
@@ -129,15 +130,16 @@ class TerminalDebug:
             self.last_audio_print = time.monotonic()
 
         left = audio[:, 0]
-        right = audio[:, 1]
+        right = audio[:, 1] if audio.shape[1] > 1 else None
         left_min = int(left.min())
         left_max = int(left.max())
-        right_min = int(right.min())
-        right_max = int(right.max())
+        right_min = int(right.min()) if right is not None else None
+        right_max = int(right.max()) if right is not None else None
         self.left_min = left_min if self.left_min is None else min(self.left_min, left_min)
         self.left_max = left_max if self.left_max is None else max(self.left_max, left_max)
-        self.right_min = right_min if self.right_min is None else min(self.right_min, right_min)
-        self.right_max = right_max if self.right_max is None else max(self.right_max, right_max)
+        if right is not None:
+            self.right_min = right_min if self.right_min is None else min(self.right_min, right_min)
+            self.right_max = right_max if self.right_max is None else max(self.right_max, right_max)
         self.audio_frames += len(audio)
         self.audio_packets += 1
         self.latest_audio_packet = packet
@@ -155,7 +157,7 @@ class TerminalDebug:
             f"packets={self.audio_packets} frames={self.audio_frames} | "
             f"received_rate={rate:.0f}/{expected} frames/s "
             f"({rate / expected * 100:.1f}%) | "
-            f"left_raw_int24=[{self.left_min}, {self.left_max}] | "
+            f"channels={audio.shape[1]} ch1_raw_int24=[{self.left_min}, {self.left_max}] | "
             f"right_raw_int24=[{self.right_min}, {self.right_max}]"
         )
         self.last_audio_print = now
@@ -198,6 +200,13 @@ class FiveSecondWindows:
         self.temperature_rom_hex: tuple[str | None, str | None] = (None, None)
         self.closed_through = -1
         self.lock = threading.Lock()
+        self.audio_metadata = dict(source="esp32_bluetooth", channels=2,
+                                   capture_sample_bits=24, timing_basis="esp32_clock_sync")
+
+    def configure_audio(self, metadata):
+        with self.lock:
+            self.audio_metadata = dict(metadata)
+            self.sample_rates["audio"] = int(metadata["sample_rate_hz"])
 
     def add_regular_samples(
         self,
@@ -276,7 +285,6 @@ class FiveSecondWindows:
             self.progress["vitals"] = reading.timestamp_us
             self._flush_complete_locked()
 
-
     def advance_vitals(self, timestamp_us: int) -> None:
         with self.lock:
             self.progress["vitals"] = int(timestamp_us)
@@ -304,7 +312,7 @@ class FiveSecondWindows:
         audio = (
             np.concatenate(data["audio"], axis=0)
             if data["audio"]
-            else np.empty((0, 2), np.int32)
+            else np.empty((0, self.audio_metadata["channels"]), np.int32)
         )
         ecg = (
             np.concatenate(data["ecg"])
@@ -344,7 +352,11 @@ class FiveSecondWindows:
             window_start_unix_us=np.int64(start),
             window_end_unix_us=np.int64(start + WINDOW_US),
             audio_sample_rate_hz=np.int32(self.sample_rates["audio"]),
-            audio_stereo_int24_in_int32=audio,
+            audio_int24_in_int32=audio,
+            audio_channels=np.int32(self.audio_metadata["channels"]),
+            audio_source=np.asarray(self.audio_metadata["source"]),
+            audio_capture_sample_bits=np.int32(self.audio_metadata["capture_sample_bits"]),
+            audio_timing_basis=np.asarray(self.audio_metadata["timing_basis"]),
             audio_timestamp_unix_us=audio_timestamps,
             ecg_sample_rate_hz=np.int32(self.sample_rates["ecg"]),
             ecg_adc_counts=ecg,
@@ -372,6 +384,7 @@ class FiveSecondWindows:
             oximeter_status=np.asarray([r["status"] for r in vital_rows], dtype="U16"),
             vitals_source=np.asarray([r["source"] for r in vital_rows], dtype="U16"),
             vitals_timing_basis=np.asarray([r["timing_basis"] for r in vital_rows], dtype="U24"),
+            **({"audio_stereo_int24_in_int32": audio} if self.audio_metadata["channels"] == 2 else {}),
         )
         print(
             f"Saved window {start}: audio={len(audio)}, ECG={len(ecg)}, "
@@ -795,21 +808,21 @@ def worker_entry(
     worker,
     stop: threading.Event,
     *worker_args,
+    errors=None,
 ) -> None:
     """Turn expected serial/clock failures into one useful terminal message."""
     try:
         worker(*worker_args)
-    except (ClockSyncError, serial.SerialException, OSError) as error:
+    except Exception as error:
         print(f"\n{name} receiver stopped: {error}")
+        if errors is not None:
+            errors.append(f"{name}: {error}")
         stop.set()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--audio-port",
-        help="audio Bluetooth SPP port, e.g. COM7 or /dev/rfcomm0",
-    )
+    add_audio_arguments(parser)
     parser.add_argument("--vitals-port", help="e.g. COM8 or /dev/rfcomm1")
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
@@ -835,12 +848,20 @@ def main() -> None:
         help="seconds between audio debug lines (default: 1.0)",
     )
     args = parser.parse_args()
-    if not args.vitals_only and not args.audio_port:
-        parser.error("--audio-port is required unless --vitals-only is used")
+    if not validate_audio_arguments(parser, args):
+        return
+    if args.vitals_only and (args.audio_port or args.audio_device is not None):
+        parser.error("--vitals-only cannot be combined with an audio source")
+    if not args.vitals_only and not (args.audio_port or args.audio_device is not None):
+        parser.error("--audio-device (USB) or --audio-port (legacy) is required unless --vitals-only is used")
     if not args.audio_only and not args.vitals_port:
         parser.error("--vitals-port is required unless --audio-only is used")
     if args.debug_audio_interval <= 0:
         parser.error("--debug-audio-interval must be positive")
+    if args.audio_port and args.audio_port == args.vitals_port:
+        parser.error("audio and vitals require different serial ports")
+    if args.audio_only and args.vitals_port:
+        parser.error("--audio-only cannot be combined with --vitals-port")
 
     # Separate sessions even when switching modes more than once per second.
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -855,6 +876,7 @@ def main() -> None:
     debug = TerminalDebug(args.debug, args.debug_audio_interval)
     stop = threading.Event()
     threads = []
+    errors = []
     if not args.audio_only:
         threads.append(
             threading.Thread(
@@ -870,6 +892,7 @@ def main() -> None:
                     debug,
                 ),
                 daemon=True,
+                kwargs={"errors": errors},
             )
         )
     if not args.vitals_only:
@@ -879,15 +902,17 @@ def main() -> None:
                 target=worker_entry,
                 args=(
                     "Audio",
-                    audio_worker,
+                    (audio_worker if args.audio_port else
+                     lambda *a: usb_audio_worker(*a, rate=args.audio_rate, channels=args.audio_channels)),
                     stop,
-                    args.audio_port,
+                    args.audio_port if args.audio_port else args.audio_device,
                     session,
                     windows,
                     stop,
                     debug,
                 ),
                 daemon=True,
+                kwargs={"errors": errors},
             ),
         )
     for thread in threads:
@@ -908,7 +933,12 @@ def main() -> None:
         stop.set()
         for thread in threads:
             thread.join(timeout=2)
-        windows.flush_all()
+        if any(thread.is_alive() for thread in threads):
+            print("A worker is still blocked; pending recording windows were not flushed.")
+        else:
+            windows.flush_all()
+    if errors:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

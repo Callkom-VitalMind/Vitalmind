@@ -43,6 +43,13 @@ class CameraPreview:
                         last_timestamp_us=self.timestamp_us, error=self.error,
                         age_s=None if self.last_received is None else round(now-self.last_received, 2))
 
+    def analysis_sample(self):
+        with self.lock:
+            if (self.error or self.mime != "image/jpeg" or self.last_received is None
+                    or time.monotonic() - self.last_received >= 3):
+                return None
+            return self.image, self.timestamp_us, self.last_received
+
     def latest(self):
         with self.lock:
             if self.image is None or time.monotonic() - self.last_received > 3:
