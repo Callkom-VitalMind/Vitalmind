@@ -39,6 +39,52 @@ higher-recall head preserved. Full aggregates: verification/AUDIO_PRECISION_2026
 Actual-microphone acceptance and continuous false-alert/delay measurements remain
 pending. Dataset reference: https://github.com/karolpiczak/ESC-50
 
+## Audio handoff — 21 November 2026
+
+Keep **YAMNet** as the demo cough detector. The precision profile uses the
+pretrained, frozen YAMNet model and the score rules above. The earlier trained
+linear head is available for comparison. **Whisper tiny.en** is the configured
+speech transcription model in the voice-enabled dashboard source. **MedGemma**
+answers the submitted transcript using the available sensor context. This update
+adds no speech transcription accuracy benchmark or MedGemma answer-quality score.
+
+| Selected cough profile | Precision | Recall | F1 | Clip accuracy |
+|---|---:|---:|---:|---:|
+| ROAR comparison, 238 clips | 83.9% | 79.7% | 0.817 | 91.2% |
+| ESC-50 fold 5, 400 clips | 36.8% | 87.5% | 0.519 | 96.8% |
+
+These are previously used offline comparisons. ESC-50 fold 5 had just eight cough
+clips, so its accuracy includes 380 correctly rejected non-cough clips. For
+cough flags, the more useful figures there are seven detected cough clips and
+12 false flags.
+
+**Jetson microphone check.** The dedicated USB PnP input captured a 30-second
+mono WAV at 44.1 kHz. The saved-WAV checker resampled it to 16 kHz and scored 61
+complete overlapping blocks. YAMNet flagged a possible cough with a maximum
+qualifying block score of 0.852 at the 0.05 threshold. This single positive check
+shows that the recording-to-flag path works. Microphone precision, recall and
+false alarms remain unmeasured. The recording stays on Jetson.
+
+**Integration status.** The local audio overlay reuses the receiver's microphone
+stream for both push-to-talk Whisper and a background YAMNet worker. The dashboard
+shows a timestamped possible-cough flag. Pressing Send passes the transcript and
+fresh cough status to MedGemma. The 47 application tests and a simulated shared
+input, prompt and disconnect check passed. Live deployment is pending. This
+report-only update describes the local overlay. The new WAV checker and live
+overlay files are still in the local workspace.
+
+**Resume here.** Use the voice-enabled source under `Deployment/jetson/` and
+the published scorer at `Code/audio_training/cough_precision.py`. The local
+overlay under `Deployment/jetson/Code/` contains `live_cough.py`, the dashboard
+and voice chat edits, and `audio_training/check_cough_wav.py`. Merge those
+audio-only changes against the current Jetson source when the shared dashboard
+is available. The opt-in flag is
+`--cough-model /mnt/ssd/vitalmind/models/audio/yamnet.tflite` and needs SciPy
+and LiteRT. Then capture separate labelled cough, throat-clearing, speech,
+laughter and room-noise clips at demo distance. Measure false flags and missed
+coughs on fresh clips before deciding whether threshold tuning or more training
+is needed.
+
 ## Video: basic, complete URFD and two-dataset candidates
 
 Frozen MoveNet Lightning int8 extracts17 keypoints; a small temporal-summary
