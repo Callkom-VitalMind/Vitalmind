@@ -1,0 +1,54 @@
+{
+  "scope": "Staging only. Frozen one-second YOLO baseline and same-head crop-retry candidate.",
+  "runtime": {"python": "3.10.12", "opencv": "4.5.4", "numpy": "1.26.4", "scipy": "1.15.3", "onnxruntime": "1.20.1"},
+  "artifacts": {
+    "pose_weights": {"path": "/mnt/ssd/vitalmind-staging/pose-upgrade-20261121.HZdUq6/models/yolo11n-pose.onnx", "sha256": "807452456b57949e18857ed71f1955b6c758dbb037e0e810867d51f188d058d9"},
+    "fall_head": {"path": "/mnt/ssd/vitalmind-staging/pose-upgrade-20261121.HZdUq6/frozen_yolo/directional_fall_head.npz", "sha256": "a643010b2f1c52f3cefaab9b15dfade458d14c1a18f001b618d997a9bb2c8333"},
+    "train_manifest": {"path": "/mnt/ssd/vitalmind-staging/yolo-training-prep-20261121.w34oOI/package_ready/manifests/train.json", "sha256": "b494b46ade4b3e16c22f1dd9003abdb91fe3723697f81366f3c55b5409364f63"},
+    "validation_manifest": {"path": "/mnt/ssd/vitalmind-staging/yolo-training-prep-20261121.w34oOI/package_ready/manifests/validation.json", "sha256": "1192c8874d53e488e708ded38059b0036fe308751e2a42f8856e2f8a7f501129"},
+    "final_test_manifest": {"path": "/mnt/ssd/vitalmind-staging/yolo-training-prep-20261121.w34oOI/package_ready/manifests/final_test.json", "sha256": "39f46229da264f04fe0471eaddf9fca410cb67fac5a6461c8b6de4c6cff00096"},
+    "readiness_audit": {"path": "/mnt/ssd/vitalmind-staging/yolo-training-prep-20261121.w34oOI/package_ready/readiness_audit.json", "sha256": "0d9d94f4698414bb47f5f7ead7a9331261f233dda88c69fc1b5e551040e0bc94"},
+    "publisher_labels": {"path": "/mnt/ssd/vitalmind-staging/video-causal-20261121/acceptance_upfall_20261121/labels.zip", "sha256": "cbfb30bab61b2a1eb7a443cdf062fd49af24f36739b32d84d7773d2a2bd58bf4"},
+    "development_retry_protocol": {"path": "/mnt/ssd/vitalmind-staging/same-person-crop-retry-20261121/protocol.json", "sha256": "e3f4ea4e508cbecff8cbb4212e17adafd2cf36f21f995422a3cdf986fd0b8852"},
+    "development_retry_summary": {"path": "/mnt/ssd/vitalmind-staging/same-person-crop-retry-20261121/summary.json", "sha256": "e9ea36ab62d79345e3d6d937930e05dbfbcd63bc7cf1122a061458f9303fe7ad"}
+  },
+  "module_sources": {
+    "evaluate_same_person_crop_retry": {"sha256": "44a9303fe0a599dbaa982882cd91a3aea71e36148c6c5758e2454e893b62e5b7"},
+    "compare_frozen_fall_pipelines": {"sha256": "dfe7f13753eb8c60639e4e91f237173c07c210b99d4eff5e179d0fd7f01c52f1"},
+    "compare_pose_backends": {"sha256": "639dfb582a68091cc813448247cd10d70b5d98d0b1f3eb4eb2937a58fdb23371"},
+    "extract_upfall_acceptance": {"sha256": "a266c188f555945d63e29bf40e9a51b0b9d872a16ee94d1c1a4427f6ad1e0bb3"},
+    "pose_coverage_experiment": {"sha256": "8cc8f2097229c4383ae39ad0760dae2a8503d251110e86259c81150b56ca1d2b"},
+    "fit_two_second_fall_head": {"sha256": "d9caa9eb62dbb016f8ef5b11cdd7187fbf1f21e855c5ecb8ebdbf7691651f556"},
+    "train_causal_fall": {"sha256": "f38e362678e3bc8445f796e21ee14b4cad22bf4c10191497a44d4c99047c44a0"},
+    "evaluate_upfall_acceptance": {"sha256": "82a2393128b1935aa18de2765958083de418acfe932a3f8409973fc1dff9a39d"}
+  },
+  "final_runner_sha256": "cecca5236d4a6af1211c5aeceaa287c631db2a6a01928b47c54f7abfdcfe30c2",
+  "pipeline": {
+    "preprocessing": "Decode Camera 1 PNG as BGR. Resize aspect-preservingly to fit 320x320 using rounded scaled dimensions and OpenCV linear interpolation. Convert BGR to RGB, center on pixel value 114, convert to contiguous float32 NCHW [1,3,320,320], then divide by 255. CPUExecutionProvider with two intra-op and one inter-op threads. Undo letterbox and normalize pose y and x to the original frame. Retry first maps the fresh crop pose through the crop offset and size into full-frame normalized coordinates.",
+    "sampling": "Actual PNG filename timestamps relative to first Camera 1 frame. First chronological frame at or after each 250 ms tick. Explicit placeholder ticks for gaps greater than 1.5 ticks and explicit unknown for a failed decode. Both pipelines receive the same decoded frames and times.",
+    "confidence_gates": {"detector_score": 0.25, "person_nms_iou": 0.45, "full_frame_track_match_iou_at_least": 0.1, "joint_confidence_at_least": 0.3, "required_joints": ["left shoulder", "right shoulder", "left hip", "right hip"], "minimum_confident_joints_including_required": 6, "track_expires_after_consecutive_misses": 3},
+    "retry_candidate": {"extra_attempts_per_failed_current_frame": 1, "maximum_full_frame_anchor_age_seconds": 0.4, "anchor_requires_active_track": true, "crop_square_side_times_longest_anchor_box_side": 1.6, "minimum_clipped_side_px": 32, "maximum_clipped_area_fraction_exclusive": 0.85, "identity": "Require anchor IoU at least .10 through the frozen tracker. Reject multiple nearby full-frame detections. Require exactly one post-NMS crop detection and at least .10 IoU with the nearby full-frame detection when present. Accept only fresh current-frame joints under the unchanged pose gate.", "crop_does_not_refresh_full_frame_anchor_age": true},
+    "fall_window": "Five trailing sampled ticks and a valid current pose. Require at least three valid poses and two adjacent valid pairs with elapsed time >0 and <=0.5 s. Reuse the frozen directional geometry and quality transform and saved classifier normalization.",
+    "fall_score_threshold_inclusive": 0.9,
+    "consecutive_scores_to_alert": 2,
+    "episode_rule": "Emit once at the second consecutive qualifying score. Below-threshold or unknown resets the streak.",
+    "fall_probability": null
+  },
+  "final_test_protocol": {
+    "subjects": [10, 11, 12, 17], "activities_per_subject": 11, "recordings": 44, "camera": 1, "trial": 1,
+    "require_complete_validated_media_before_replay": true,
+    "availability_check": "Read only reserved filenames, require ZIP CRC, distinct media hash per recording, monotonic camera timestamps, publisher label identity and camera/label timestamp overlap. Keep partial files in place. No automatic downloads.",
+    "onset": "First matching publisher fall tag in the camera clock. Falls left-censored at camera start are unadjudicated.",
+    "matching": "Chronological first alert within inclusive [onset,onset+2s] matches that fall once. Additional alerts in that interval are duplicates. Alerts outside are unmatched false. Alerts on onset-censored fall clips are separately unadjudicated. Duplicates and unmatched false alerts count against precision. Unknown windows can lead to event misses.",
+    "negative_exposure": "All ordinary-activity time plus annotated pre-onset time, including unknown intervals. Post-event unmatched alerts are reported separately from alerts in negative exposure.",
+    "latency": "Jetson with preview idle and warmed ONNX session, from decoded frame through pose, optional retry, feature, score and streak. Includes unknown outcomes. Excludes decoding, camera delivery and display. Report p95 and tail with overall and retry-only counts above 140 ms and above the 250 ms cadence deadline.",
+    "staging_budget_p95_ms": 140,
+    "cadence_deadline_ms": 250,
+    "parameter_selection_after_opening_final_test": false
+  },
+  "media_search_dirs": [
+    "/mnt/ssd/vitalmind-staging/same-person-crop-retry-final-test-20261122/media",
+    "/mnt/ssd/vitalmind-staging/paired-frozen-fall-20261121.D9jhA0/acceptance/media",
+    "/mnt/ssd/vitalmind-staging/video-causal-20261121/acceptance_upfall_20261121/media"
+  ]
+}

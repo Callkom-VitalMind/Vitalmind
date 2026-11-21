@@ -1,0 +1,333 @@
+{
+  "recordings": 17,
+  "negative_exposure_seconds": 145.91216905243763,
+  "censored_falls": [
+    "3_1_01"
+  ],
+  "interrupted_high_score_misses": {
+    "Subject14Activity2Trial1": {
+      "baseline": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 3,
+        "delay": null,
+        "has_event": true
+      },
+      "retry": {
+        "matched": 2.059589,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 4,
+        "delay": 0.9696669999999998,
+        "has_event": true
+      }
+    },
+    "Subject16Activity3Trial1": {
+      "baseline": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 7,
+        "event_scoreable": 2,
+        "delay": null,
+        "has_event": true
+      },
+      "retry": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 7,
+        "event_scoreable": 2,
+        "delay": null,
+        "has_event": true
+      }
+    }
+  },
+  "baseline": {
+    "annotated_falls": 9,
+    "detected_falls": 6,
+    "missed_falls": 3,
+    "matched_true_alerts": 6,
+    "unmatched_false_alerts": 1,
+    "duplicate_alerts": 0,
+    "negative_exposure_false_alerts": 1,
+    "post_event_unmatched_false_alerts": 0,
+    "unadjudicated_alerts": 1,
+    "precision": 0.8571428571428571,
+    "recall": 0.6666666666666666,
+    "f1": 0.75,
+    "scoreable_event_ticks": 40,
+    "total_event_ticks": 61,
+    "unknown_ticks": 256,
+    "eligible_ticks": 813,
+    "unknown_reasons": {
+      "invalid_current_pose": 220,
+      "insufficient_past_pose_coverage": 36
+    },
+    "unknown_fraction": 0.3148831488314883,
+    "delay_seconds": {
+      "count": 6,
+      "min": 0.8162666666666667,
+      "p05": 0.8652583333333335,
+      "p25": 1.03215425,
+      "median": 1.1842555,
+      "p75": 1.4239345,
+      "p95": 1.72827,
+      "p99": 1.7963292,
+      "max": 1.8133439999999998
+    },
+    "delays_seconds": [
+      1.0122333333333335,
+      0.8162666666666667,
+      1.4730480000000001,
+      1.8133439999999998,
+      1.276594,
+      1.091917
+    ],
+    "window_accuracy": {
+      "TP": 6,
+      "FP": 2,
+      "TN": 440,
+      "FN": 11,
+      "unknown_positive": 4,
+      "unknown_negative": 93,
+      "scoreable_unlabelled": 98,
+      "unknown_unlabelled": 159,
+      "labelled_scoreable": 459,
+      "accuracy": 0.971677559912854
+    },
+    "pose_to_score_ms": {
+      "count": 813,
+      "min": 71.4936320000561,
+      "p05": 71.74525300069945,
+      "p25": 72.42153500556014,
+      "median": 74.22849699651124,
+      "p75": 74.5369229989592,
+      "p95": 74.89373679709388,
+      "p99": 75.13297483936185,
+      "max": 75.62244700238807,
+      "over_140ms": 0,
+      "over_250ms": 0
+    },
+    "retry_subgroup_ms": {
+      "count": 0,
+      "over_140ms": 0,
+      "over_250ms": 0
+    },
+    "retry_outcomes": {},
+    "raw_score_distributions": {
+      "fall_recordings": {
+        "count": 125,
+        "min": 0.1191088108310842,
+        "p05": 0.14052613605445347,
+        "p25": 0.30203115235999983,
+        "median": 0.3867216612241016,
+        "p75": 0.6182940278219816,
+        "p95": 0.9860926369994938,
+        "p99": 0.9965472038863906,
+        "max": 0.9974619519141302
+      },
+      "ordinary_recordings": {
+        "count": 432,
+        "min": 0.015509859499242959,
+        "p05": 0.08123234854132404,
+        "p25": 0.13808134409175982,
+        "median": 0.21129962681131056,
+        "p75": 0.3066606224608961,
+        "p95": 0.4557799844974909,
+        "p99": 0.8497997564844797,
+        "max": 0.9361556127420144
+      }
+    },
+    "labelled_score_distributions": {
+      "positive": {
+        "count": 17,
+        "min": 0.31424688375481746,
+        "p05": 0.32348150989474533,
+        "p25": 0.5147562530632444,
+        "median": 0.7331493258109245,
+        "p75": 0.9518592750169068,
+        "p95": 0.979344703730014,
+        "p99": 0.9911744987082833,
+        "max": 0.9941319474528506
+      },
+      "negative": {
+        "count": 442,
+        "min": 0.015509859499242959,
+        "p05": 0.0820609882021025,
+        "p25": 0.1386937553224375,
+        "median": 0.20930432428926443,
+        "p75": 0.3011047647698761,
+        "p95": 0.45488507497371267,
+        "p99": 0.8466526992898334,
+        "max": 0.9361556127420144
+      }
+    },
+    "common_scoreable_window_accuracy": {
+      "TP": 6,
+      "FP": 2,
+      "TN": 440,
+      "FN": 11,
+      "unknown_positive": 0,
+      "unknown_negative": 0,
+      "scoreable_unlabelled": 98,
+      "unknown_unlabelled": 0,
+      "labelled_scoreable": 459,
+      "accuracy": 0.971677559912854
+    }
+  },
+  "retry": {
+    "annotated_falls": 9,
+    "detected_falls": 7,
+    "missed_falls": 2,
+    "matched_true_alerts": 7,
+    "unmatched_false_alerts": 1,
+    "duplicate_alerts": 0,
+    "negative_exposure_false_alerts": 1,
+    "post_event_unmatched_false_alerts": 0,
+    "unadjudicated_alerts": 0,
+    "precision": 0.875,
+    "recall": 0.7777777777777778,
+    "f1": 0.8235294117647058,
+    "scoreable_event_ticks": 44,
+    "total_event_ticks": 61,
+    "unknown_ticks": 248,
+    "eligible_ticks": 813,
+    "unknown_reasons": {
+      "invalid_current_pose": 211,
+      "insufficient_past_pose_coverage": 37
+    },
+    "unknown_fraction": 0.3050430504305043,
+    "delay_seconds": {
+      "count": 7,
+      "min": 0.8162666666666667,
+      "p05": 0.8622867666666666,
+      "p25": 0.9909501666666667,
+      "median": 1.091917,
+      "p75": 1.374821,
+      "p95": 1.7112551999999996,
+      "p99": 1.7929262399999997,
+      "max": 1.8133439999999998
+    },
+    "delays_seconds": [
+      1.0122333333333335,
+      0.8162666666666667,
+      0.9696669999999998,
+      1.4730480000000001,
+      1.8133439999999998,
+      1.276594,
+      1.091917
+    ],
+    "window_accuracy": {
+      "TP": 7,
+      "FP": 2,
+      "TN": 441,
+      "FN": 12,
+      "unknown_positive": 2,
+      "unknown_negative": 92,
+      "scoreable_unlabelled": 103,
+      "unknown_unlabelled": 154,
+      "labelled_scoreable": 462,
+      "accuracy": 0.9696969696969697
+    },
+    "pose_to_score_ms": {
+      "count": 813,
+      "min": 71.46869500138564,
+      "p05": 71.67731159861432,
+      "p25": 72.79007699980866,
+      "median": 74.14544899802422,
+      "p75": 74.60343699494842,
+      "p95": 75.05368100246415,
+      "p99": 146.83575104252668,
+      "max": 148.27432799938833,
+      "over_140ms": 33,
+      "over_250ms": 0
+    },
+    "retry_subgroup_ms": {
+      "count": 34,
+      "min": 144.05359500233317,
+      "p05": 144.3003635999048,
+      "p25": 144.7244702521857,
+      "median": 145.39669550504186,
+      "p75": 146.75054150211508,
+      "p95": 148.01986614766065,
+      "p99": 148.20484484902408,
+      "max": 148.27432799938833,
+      "over_140ms": 34,
+      "over_250ms": 0
+    },
+    "retry_outcomes": {
+      "recovered": 10,
+      "stale_anchor": 53,
+      "no_valid_associated_crop_pose": 24,
+      "no_active_anchor": 134
+    },
+    "raw_score_distributions": {
+      "fall_recordings": {
+        "count": 132,
+        "min": 0.1191088108310842,
+        "p05": 0.14156961048945266,
+        "p25": 0.29998885270576436,
+        "median": 0.38903445717330754,
+        "p75": 0.7574021595343593,
+        "p95": 0.9876931869207226,
+        "p99": 0.9947008485825504,
+        "max": 0.9970495497946024
+      },
+      "ordinary_recordings": {
+        "count": 433,
+        "min": 0.015509859499242959,
+        "p05": 0.08132336346259597,
+        "p25": 0.13808711469896345,
+        "median": 0.21140621510263274,
+        "p75": 0.30783659934426655,
+        "p95": 0.4556936680615101,
+        "p99": 0.8494850507650153,
+        "max": 0.9361556127420144
+      }
+    },
+    "labelled_score_distributions": {
+      "positive": {
+        "count": 19,
+        "min": 0.31424688375481746,
+        "p05": 0.32463583816223635,
+        "p25": 0.530266632931204,
+        "median": 0.8798343347011519,
+        "p75": 0.9536567673337804,
+        "p95": 0.9774962982646594,
+        "p99": 0.9908048176152124,
+        "max": 0.9941319474528506
+      },
+      "negative": {
+        "count": 443,
+        "min": 0.015509859499242959,
+        "p05": 0.0820704935714336,
+        "p25": 0.13930039594591154,
+        "median": 0.20994070516719204,
+        "p75": 0.3020745712731452,
+        "p95": 0.45476701337376096,
+        "p99": 0.8463379935703691,
+        "max": 0.9361556127420144
+      }
+    },
+    "common_scoreable_window_accuracy": {
+      "TP": 6,
+      "FP": 2,
+      "TN": 440,
+      "FN": 11,
+      "unknown_positive": 0,
+      "unknown_negative": 0,
+      "scoreable_unlabelled": 98,
+      "unknown_unlabelled": 0,
+      "labelled_scoreable": 459,
+      "accuracy": 0.971677559912854
+    }
+  }
+}

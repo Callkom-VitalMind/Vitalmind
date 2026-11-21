@@ -1,0 +1,580 @@
+{
+  "cohort": "locked development validation",
+  "recordings": 17,
+  "negative_exposure_seconds": 145.91216905243763,
+  "source": "Existing complete per-recording frozen crop-retry inference traces",
+  "validation_manifest_sha256": "1192c8874d53e488e708ded38059b0036fe308751e2a42f8856e2f8a7f501129",
+  "traces_sha256": "8a8215c4ec527a0d60ec42c3c09b6d285b5b797a754fd983f91738a37826da82",
+  "freeze_sha256": "c7d00efdea04e08bdd105c2e980b5c3c0d7c37d9cc1c4f42759ddb86e762a83a",
+  "threshold": 0.9,
+  "consecutive_required": 2,
+  "manual_clear_protocol": "Each independent recording starts unlatched. No manual clear during any recording.",
+  "matching": "First event in inclusive [onset,onset+2 s] matches the fall. Further events there are duplicates. Outside events are unmatched. Onset-censored events are unadjudicated.",
+  "verified_ticks": 881,
+  "immediate_warning": {
+    "annotated_falls": 9,
+    "matched_true_events": 8,
+    "missed_falls": 1,
+    "unmatched_false_events": 1,
+    "false_events_in_negative_exposure": 1,
+    "false_events_after_match_window": 0,
+    "duplicate_events": 0,
+    "unadjudicated_events": 1,
+    "event_precision": 0.8888888888888888,
+    "event_recall": 0.8888888888888888,
+    "event_f1": 0.8888888888888888,
+    "matched_delays_seconds": [
+      0.7560333333333333,
+      0.5762,
+      0.703451,
+      1.264993,
+      1.024737,
+      0.693352,
+      1.029434,
+      0.924971
+    ]
+  },
+  "unchanged_two_score": {
+    "annotated_falls": 9,
+    "matched_true_events": 7,
+    "missed_falls": 2,
+    "unmatched_false_events": 1,
+    "false_events_in_negative_exposure": 1,
+    "false_events_after_match_window": 0,
+    "duplicate_events": 0,
+    "unadjudicated_events": 0,
+    "event_precision": 0.875,
+    "event_recall": 0.7777777777777778,
+    "event_f1": 0.8235294117647058,
+    "matched_delays_seconds": [
+      1.0122333333333335,
+      0.8162666666666667,
+      0.9696669999999998,
+      1.4730480000000001,
+      1.8133439999999998,
+      1.276594,
+      1.091917
+    ]
+  },
+  "per_recording": [
+    {
+      "recording": "3_0_01",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 8.719961685823755,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [],
+      "immediate_warning_initial_score": null,
+      "immediate_warning_peak_score": null,
+      "verified_ticks": 35
+    },
+    {
+      "recording": "3_0_02",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 9.104062515262514,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [],
+      "immediate_warning_initial_score": null,
+      "immediate_warning_peak_score": null,
+      "verified_ticks": 37
+    },
+    {
+      "recording": "3_0_03",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 9.888247184684685,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [],
+      "immediate_warning_initial_score": null,
+      "immediate_warning_peak_score": null,
+      "verified_ticks": 40
+    },
+    {
+      "recording": "3_0_04",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 10.016001666666668,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [],
+      "immediate_warning_initial_score": null,
+      "immediate_warning_peak_score": null,
+      "verified_ticks": 41
+    },
+    {
+      "recording": "3_1_01",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 0,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [
+          1.0079666666666667
+        ],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [
+        1.0079666666666667
+      ],
+      "immediate_warning_initial_score": 0.9693401926926966,
+      "immediate_warning_peak_score": 0.9693401926926966,
+      "verified_ticks": 16
+    },
+    {
+      "recording": "3_1_02",
+      "onset_seconds": 2.6,
+      "negative_exposure_seconds": 2.6,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 4,
+        "delay": null,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 4,
+        "delay": null,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [],
+      "immediate_warning_initial_score": null,
+      "immediate_warning_peak_score": null,
+      "verified_ticks": 27
+    },
+    {
+      "recording": "3_1_03",
+      "onset_seconds": 1.5,
+      "negative_exposure_seconds": 1.5,
+      "two_score_event": {
+        "matched": 2.5122333333333335,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 8,
+        "delay": 1.0122333333333335,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 2.2560333333333333,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 8,
+        "delay": 0.7560333333333333,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        2.2560333333333333
+      ],
+      "immediate_warning_initial_score": 0.9667843394358713,
+      "immediate_warning_peak_score": 0.9776400012345071,
+      "verified_ticks": 23
+    },
+    {
+      "recording": "3_1_04",
+      "onset_seconds": 1.2,
+      "negative_exposure_seconds": 1.2,
+      "two_score_event": {
+        "matched": 2.0162666666666667,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 8,
+        "delay": 0.8162666666666667,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 1.7762,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 8,
+        "delay": 0.5762,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        1.7762
+      ],
+      "immediate_warning_initial_score": 0.975647892799305,
+      "immediate_warning_peak_score": 0.9970495497946024,
+      "verified_ticks": 22
+    },
+    {
+      "recording": "Subject14Activity2Trial1",
+      "onset_seconds": 1.089922,
+      "negative_exposure_seconds": 1.089922,
+      "two_score_event": {
+        "matched": 2.059589,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 4,
+        "delay": 0.9696669999999998,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 1.793373,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 8,
+        "event_scoreable": 4,
+        "delay": 0.703451,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        1.793373
+      ],
+      "immediate_warning_initial_score": 0.9518592750169068,
+      "immediate_warning_peak_score": 0.9752278781076746,
+      "verified_ticks": 40
+    },
+    {
+      "recording": "Subject16Activity10Trial1",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 29.917661,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [],
+      "immediate_warning_initial_score": null,
+      "immediate_warning_peak_score": null,
+      "verified_ticks": 120
+    },
+    {
+      "recording": "Subject16Activity1Trial1",
+      "onset_seconds": 0.530915,
+      "negative_exposure_seconds": 0.530915,
+      "two_score_event": {
+        "matched": 2.003963,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 6,
+        "event_scoreable": 5,
+        "delay": 1.4730480000000001,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 1.795908,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 6,
+        "event_scoreable": 5,
+        "delay": 1.264993,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        1.795908
+      ],
+      "immediate_warning_initial_score": 0.9741255096015703,
+      "immediate_warning_peak_score": 0.9938864474624893,
+      "verified_ticks": 40
+    },
+    {
+      "recording": "Subject16Activity2Trial1",
+      "onset_seconds": 0.238137,
+      "negative_exposure_seconds": 0.238137,
+      "two_score_event": {
+        "matched": 2.051481,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 5,
+        "event_scoreable": 4,
+        "delay": 1.8133439999999998,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 1.262874,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 5,
+        "event_scoreable": 4,
+        "delay": 1.024737,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        1.262874
+      ],
+      "immediate_warning_initial_score": 0.9429004429868385,
+      "immediate_warning_peak_score": 0.9949564418437199,
+      "verified_ticks": 40
+    },
+    {
+      "recording": "Subject16Activity3Trial1",
+      "onset_seconds": 0.588071,
+      "negative_exposure_seconds": 0.588071,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 7,
+        "event_scoreable": 2,
+        "delay": null,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 1.281423,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 7,
+        "event_scoreable": 2,
+        "delay": 0.693352,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        1.281423
+      ],
+      "immediate_warning_initial_score": 0.9554542596506538,
+      "immediate_warning_peak_score": 0.9554542596506538,
+      "verified_ticks": 40
+    },
+    {
+      "recording": "Subject16Activity4Trial1",
+      "onset_seconds": 0.250168,
+      "negative_exposure_seconds": 0.250168,
+      "two_score_event": {
+        "matched": 1.526762,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 5,
+        "event_scoreable": 3,
+        "delay": 1.276594,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 1.279602,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 5,
+        "event_scoreable": 3,
+        "delay": 1.029434,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        1.279602
+      ],
+      "immediate_warning_initial_score": 0.9570348656047934,
+      "immediate_warning_peak_score": 0.9879568627015167,
+      "verified_ticks": 40
+    },
+    {
+      "recording": "Subject16Activity5Trial1",
+      "onset_seconds": 0.435665,
+      "negative_exposure_seconds": 0.435665,
+      "two_score_event": {
+        "matched": 1.527582,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 6,
+        "event_scoreable": 6,
+        "delay": 1.091917,
+        "has_event": true
+      },
+      "immediate_warning_event": {
+        "matched": 1.360636,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 6,
+        "event_scoreable": 6,
+        "delay": 0.924971,
+        "has_event": true
+      },
+      "immediate_warning_seconds": [
+        1.360636
+      ],
+      "immediate_warning_initial_score": 0.9056280959175876,
+      "immediate_warning_peak_score": 0.987477452190982,
+      "verified_ticks": 40
+    },
+    {
+      "recording": "Subject16Activity6Trial1",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 59.936939,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [],
+      "immediate_warning_initial_score": null,
+      "immediate_warning_peak_score": null,
+      "verified_ticks": 240
+    },
+    {
+      "recording": "Subject16Activity9Trial1",
+      "onset_seconds": null,
+      "negative_exposure_seconds": 9.896418,
+      "two_score_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [
+          1.54663
+        ],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_event": {
+        "matched": null,
+        "duplicates": [],
+        "unmatched_false": [
+          1.28393
+        ],
+        "unadjudicated": [],
+        "event_ticks": 0,
+        "event_scoreable": 0,
+        "delay": null,
+        "has_event": false
+      },
+      "immediate_warning_seconds": [
+        1.28393
+      ],
+      "immediate_warning_initial_score": 0.9262582732650855,
+      "immediate_warning_peak_score": 0.9361556127420144,
+      "verified_ticks": 40
+    }
+  ]
+}
