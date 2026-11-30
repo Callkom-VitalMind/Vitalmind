@@ -2,9 +2,10 @@
  * Control D BLE processed pulse/SpO2 -> Bluetooth Classic SPP -> Jetson.
  * One TMP117 over I2C and an AD8232 provide temperature and ECG.
  * No Pulse Express library, raw PPG, Wi-Fi, vendor app or cloud connection.
- * Build with pinned Arduino-ESP32 2.0.17 (platformio.ini).
+ * Supports Arduino-ESP32 2.x and 3.x BLE APIs; platformio.ini pins 2.0.17.
  */
 #include <Arduino.h>
+#include <esp_arduino_version.h>
 #include <BluetoothSerial.h>
 #include <esp_gap_bt_api.h>
 #include <Wire.h>
@@ -296,7 +297,7 @@ bool isControlD(BLEAdvertisedDevice &device) {
   if (CONTROL_D_BLE_ADDRESS[0]) {
     return device.getAddress().equals(BLEAddress(CONTROL_D_BLE_ADDRESS));
   }
-  const std::string name = device.getName();
+  const std::string name(device.getName().c_str());
   return (device.haveServiceUUID() && device.isAdvertisingService(BLEUUID(CONTROL_D_SERVICE_UUID)))
       || name.find("Mike") != std::string::npos || name.find("SpO2") != std::string::npos;
 }
@@ -324,9 +325,15 @@ void controlDWorker(void *) {
     clearOximeter(false);
     scanner->clearResults();
     // Scans/connections can block; they run here, never in the sensor/SPP loop.
-    BLEScanResults results = scanner->start(3, false);
-    for (int i = 0; i < results.getCount(); ++i) {
-      BLEAdvertisedDevice device = results.getDevice(i);
+    // Core 3.x returns a scanner-owned pointer; core 2.x returns by value.
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    BLEScanResults *results = scanner->start(3, false);
+#else
+    BLEScanResults scanResults = scanner->start(3, false);
+    BLEScanResults *results = &scanResults;
+#endif
+    for (int i = 0; results && i < results->getCount(); ++i) {
+      BLEAdvertisedDevice device = results->getDevice(i);
       if (!isControlD(device)) continue;
       Serial.printf("[Control D] Connecting %s (%s)\n",
                     device.getAddress().toString().c_str(), device.getName().c_str());
