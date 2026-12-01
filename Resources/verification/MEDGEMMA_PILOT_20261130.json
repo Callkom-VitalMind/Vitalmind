@@ -1,0 +1,279 @@
+{
+  "prepared": "2026-12-01",
+  "scope": "Historical software benchmark; laptop CPU; no clinical validation",
+  "model": "MedGemma 1.5 4B text decoder",
+  "live_deployment": "Original Q4_K_M MedGemma through project Ollama; pilot adapter not deployed",
+  "pilot": {
+    "training_data": "Authorized bounded MIMIC-IV v3.1 ICU vital observations",
+    "training_examples_available": 884,
+    "validation_examples_available": 112,
+    "steps_completed": 16,
+    "trainable_parameters": 1114112,
+    "rank": 4,
+    "alpha": 8,
+    "dropout": 0,
+    "targets": [
+      "q_proj",
+      "v_proj"
+    ],
+    "quantization": "NF4 4-bit frozen base; double quantization; BF16 compute",
+    "optimizer": "AdamW",
+    "learning_rate": 5e-05,
+    "seed": 42,
+    "max_tokens": 512,
+    "cpu_threads": 4,
+    "optimizer_step_seconds_total": 219.65,
+    "validation_examples_scored": 4,
+    "mean_validation_loss": 0.9532915949821472,
+    "adapter_sha256": "ceb1fcfea7934dfe682d3c4c59e4799c31e45665362e6375b237e732e1549665"
+  },
+  "evaluations": {
+    "initial_unconstrained": {
+      "source_relative_to_private_training_root": "public-benchmark.wGJBck/gguf-results/summary.json",
+      "summary_sha256": "8c425c7f8e87a7e79ddaef1528278181d7c91bb722e4cb9a27355ec2c5eb5cc4",
+      "aggregate": {
+        "base/total": {
+          "examples": 10,
+          "truncated": 10,
+          "json_shape": 0,
+          "value_unit_citation": 0,
+          "missing_handled": 0,
+          "all_checks": 0
+        },
+        "base/BIDMC": {
+          "examples": 4,
+          "truncated": 4,
+          "json_shape": 0,
+          "value_unit_citation": 0,
+          "missing_handled": 0,
+          "all_checks": 0
+        },
+        "base/VitalDB": {
+          "examples": 4,
+          "truncated": 4,
+          "json_shape": 0,
+          "value_unit_citation": 0,
+          "missing_handled": 0,
+          "all_checks": 0
+        },
+        "base/controlled_missing": {
+          "examples": 2,
+          "truncated": 2,
+          "json_shape": 0,
+          "value_unit_citation": 0,
+          "missing_handled": 0,
+          "all_checks": 0
+        }
+      }
+    },
+    "initial_structured": {
+      "source_relative_to_private_training_root": "public-benchmark.wGJBck/structured-results/summary.json",
+      "summary_sha256": "6f681473125a69f257c9e5afd523d068c03918fdd43275d6b6fa1288fe42d7bb",
+      "aggregate": {
+        "base/total": {
+          "examples": 10,
+          "truncated": 0,
+          "json_shape": 10,
+          "value_unit_citation": 8,
+          "missing_handled": 10,
+          "all_checks": 8
+        },
+        "base/BIDMC": {
+          "examples": 4,
+          "truncated": 0,
+          "json_shape": 4,
+          "value_unit_citation": 4,
+          "missing_handled": 4,
+          "all_checks": 4
+        },
+        "base/VitalDB": {
+          "examples": 4,
+          "truncated": 0,
+          "json_shape": 4,
+          "value_unit_citation": 4,
+          "missing_handled": 4,
+          "all_checks": 4
+        },
+        "base/controlled_missing": {
+          "examples": 2,
+          "truncated": 0,
+          "json_shape": 2,
+          "value_unit_citation": 0,
+          "missing_handled": 2,
+          "all_checks": 0
+        },
+        "lora/total": {
+          "examples": 10,
+          "truncated": 0,
+          "json_shape": 10,
+          "value_unit_citation": 8,
+          "missing_handled": 10,
+          "all_checks": 8
+        },
+        "lora/BIDMC": {
+          "examples": 4,
+          "truncated": 0,
+          "json_shape": 4,
+          "value_unit_citation": 4,
+          "missing_handled": 4,
+          "all_checks": 4
+        },
+        "lora/VitalDB": {
+          "examples": 4,
+          "truncated": 0,
+          "json_shape": 4,
+          "value_unit_citation": 4,
+          "missing_handled": 4,
+          "all_checks": 4
+        },
+        "lora/controlled_missing": {
+          "examples": 2,
+          "truncated": 0,
+          "json_shape": 2,
+          "value_unit_citation": 0,
+          "missing_handled": 2,
+          "all_checks": 0
+        }
+      }
+    },
+    "expanded_readback": {
+      "source_relative_to_private_training_root": "public-readback-100.jefbcX/readback-results/summary.json",
+      "summary_sha256": "58de2b15cdbfe425a95f50d553952fd16686e593782300e6579841fcea760342",
+      "aggregate": {
+        "base/total": {
+          "examples": 200,
+          "truncated": 0,
+          "json_shape": 200,
+          "value_unit_citation": 114,
+          "missing_handled": 100,
+          "all_checks": 44
+        },
+        "base/BIDMC": {
+          "examples": 49,
+          "truncated": 0,
+          "json_shape": 49,
+          "value_unit_citation": 28,
+          "missing_handled": 49,
+          "all_checks": 28
+        },
+        "base/VitalDB": {
+          "examples": 51,
+          "truncated": 0,
+          "json_shape": 51,
+          "value_unit_citation": 16,
+          "missing_handled": 51,
+          "all_checks": 16
+        },
+        "base/controlled_missing": {
+          "examples": 100,
+          "truncated": 0,
+          "json_shape": 100,
+          "value_unit_citation": 70,
+          "missing_handled": 0,
+          "all_checks": 0
+        },
+        "lora/total": {
+          "examples": 200,
+          "truncated": 0,
+          "json_shape": 200,
+          "value_unit_citation": 117,
+          "missing_handled": 100,
+          "all_checks": 50
+        },
+        "lora/BIDMC": {
+          "examples": 49,
+          "truncated": 0,
+          "json_shape": 49,
+          "value_unit_citation": 29,
+          "missing_handled": 49,
+          "all_checks": 29
+        },
+        "lora/VitalDB": {
+          "examples": 51,
+          "truncated": 0,
+          "json_shape": 51,
+          "value_unit_citation": 21,
+          "missing_handled": 51,
+          "all_checks": 21
+        },
+        "lora/controlled_missing": {
+          "examples": 100,
+          "truncated": 0,
+          "json_shape": 100,
+          "value_unit_citation": 67,
+          "missing_handled": 0,
+          "all_checks": 0
+        }
+      }
+    },
+    "missing_guidance_regression": {
+      "source_relative_to_private_training_root": "public-readback-100.jefbcX/missing-note-regression/summary.json",
+      "summary_sha256": "a7f4810633c0ad3e2a4f46616cc7092afbe3d5259f44bb2905e65dbaa5cc8f55",
+      "aggregate": {
+        "base/total": {
+          "examples": 2,
+          "truncated": 0,
+          "json_shape": 2,
+          "value_unit_citation": 1,
+          "missing_handled": 1,
+          "all_checks": 0
+        },
+        "base/controlled_missing": {
+          "examples": 2,
+          "truncated": 0,
+          "json_shape": 2,
+          "value_unit_citation": 1,
+          "missing_handled": 1,
+          "all_checks": 0
+        },
+        "lora/total": {
+          "examples": 2,
+          "truncated": 0,
+          "json_shape": 2,
+          "value_unit_citation": 2,
+          "missing_handled": 2,
+          "all_checks": 2
+        },
+        "lora/controlled_missing": {
+          "examples": 2,
+          "truncated": 0,
+          "json_shape": 2,
+          "value_unit_citation": 2,
+          "missing_handled": 2,
+          "all_checks": 2
+        }
+      }
+    }
+  },
+  "expanded_protocol": {
+    "observed_pairs": 100,
+    "bidmc_records": 49,
+    "vitaldb_cases": 51,
+    "controlled_missing_variants": 100,
+    "inputs_per_model": 200,
+    "comparison": "Same Q8_0 base in llama.cpp, adapter scale 0 versus 1; constrained readback output",
+    "missingness": "One numeric field deliberately removed per paired input; correlated variants"
+  },
+  "limitations": [
+    "Brief 16-step pilot, not a full training run over the available examples",
+    "Readback task differs from unrestricted clinical note generation",
+    "Unit-whitespace audit below recomputed from saved outputs; no new inference",
+    "Full-note missing-guidance regression contains only two exposed examples",
+    "Expanded evaluation has not been rerun with missing-guidance prompt",
+    "Restricted examples, adapter weights, raw replies and record-level data excluded"
+  ],
+  "paired_readback_audit": {
+    "base": {
+      "paired_inputs": 100,
+      "numeric_fields_preserved": 100,
+      "values_units_refs_after_unit_whitespace_strip": 100,
+      "spo2_unit_trailing_space": 56
+    },
+    "lora": {
+      "paired_inputs": 100,
+      "numeric_fields_preserved": 100,
+      "values_units_refs_after_unit_whitespace_strip": 100,
+      "spo2_unit_trailing_space": 50
+    }
+  }
+}
