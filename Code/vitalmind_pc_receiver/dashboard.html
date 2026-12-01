@@ -1,29 +1,505 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VitalMind · Sensor overview</title><style>
-:root{color-scheme:light;--ink:#202822;--muted:#55635b;--rule:#ced6cc;--paper:#f4f5ed;--mono:'IBM Plex Mono',ui-monospace,monospace;font:16px/1.5 'DM Sans',system-ui,sans-serif;color:var(--ink);background:var(--paper)}
-*{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}main,.bar{max-width:1350px;margin:auto;padding:0 clamp(16px,4vw,64px)}
-header{background:#162b23;color:#eff9ed}.bar,.brand,.controls,.heading{display:flex;align-items:center}.bar{min-height:68px;justify-content:space-between;gap:12px}.brand{gap:10px;font-weight:780;letter-spacing:-.05em;font-size:24px}.mark{display:flex;align-items:center;gap:3px;height:29px}.mark i{background:#c9fc90;width:4px;border-radius:3px;height:12px}.mark i:nth-child(2){height:25px}.mark i:nth-child(3){height:18px}
-.badge{padding:5px 12px;border:1px solid #778b80;border-radius:20px;font:12px/1.5 var(--mono);color:#e2e9dc}.badge[data-state=demo]{color:#ffe2a0;border-color:#947d51}.badge[data-state=live]{color:#c8f995}.badge[data-state=offline]{color:#ffb4ad}
-main{padding-bottom:48px}.heading{justify-content:space-between;gap:12px;margin:30px 0 16px}.heading h1{font-size:clamp(30px,4vw,52px);line-height:1.05;font-weight:620;letter-spacing:-.065em;margin:0}.heading a{font-size:13px;font-weight:650;color:#285545;text-underline-offset:4px}
-.metrics,.grid{display:grid;gap:14px}.metrics{grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:18px}
-article{min-width:0;border:1px solid var(--rule);border-radius:17px;background:#fffefa;padding:clamp(16px,2vw,25px)}h2{margin:0 0 13px;font-size:18px;letter-spacing:-.035em}.metrics article{background:#e3ecdd;border-color:transparent}.metrics article:nth-last-child(2){background:#e6e5f5}.metrics article:last-child{background:#f4e8d6}.metrics h2{font-size:13px;font-weight:650;color:#435448}.metrics .value{font:550 clamp(25px,3vw,43px)/1.2 var(--mono);letter-spacing:-.07em;margin:12px 0}.sub,small,details,#timing,#recording,#audio-message{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.metrics .sub{font:11px/1.6 var(--mono)}.wide{grid-column:1/-1}
-.vitals{background:linear-gradient(115deg,#183f33,#224738);color:white;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:center;position:relative;overflow:hidden}.vitals:before{content:'';position:absolute;right:-92px;top:-146px;width:260px;height:260px;border:1px solid #ffffff18;border-radius:50%;box-shadow:0 0 0 28px #ffffff08,0 0 0 57px #ffffff06;pointer-events:none}.vitals h2,.vitals footer{grid-column:1/-1}.vitals h2{font-size:16px;color:#e1f2e1}.vitals .value{font:580 clamp(27px,3.6vw,49px)/1.25 var(--mono);letter-spacing:-.065em;color:#d1f7a6}.vitals .sub,.vitals small{color:#c2d6c8}.vitals footer{border-top:1px solid #ffffff2e;margin-top:7px;padding-top:11px}.vitals p{margin:0}
-canvas,.cameraBox{width:100%;background:#12261e;border-radius:10px}canvas{display:block;height:154px}.cameraBox{display:grid;place-items:center;height:245px;overflow:hidden;color:#cae1d4;background:radial-gradient(ellipse at center,#214335,#10231b)}.cameraBox img{width:100%;height:100%;object-fit:contain}.controls{flex-wrap:wrap;gap:10px}button,select{min-height:40px;padding:8px 12px;border-radius:8px;font:inherit;font-size:14px}button{border:1px solid #234934;background:#1b4333;color:white;cursor:pointer}button:hover:enabled{background:#2b5e40}button:disabled{opacity:.5;cursor:default}select{max-width:100%;border:1px solid var(--rule);background:#fafbf6;color:var(--ink)}label{font-size:13px}input{accent-color:#286544}audio{width:100%;margin:14px 0 0}summary{cursor:pointer;font-weight:650}details[open] summary{margin-bottom:8px}a:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #b77910;outline-offset:3px}
-.table-scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font:13px var(--mono);text-align:left;min-width:520px}td,th{padding:12px 8px;border-bottom:1px solid var(--rule)}th{font:600 12px system-ui;color:var(--muted)}#diagnostics details{margin-top:16px}#recording{margin-bottom:0}#errors:not(:empty){margin:16px 0;padding:12px 16px;background:#ffe8de;border-left:3px solid #ba4b26;white-space:pre-wrap}.sub:empty{display:none}
-@media(max-width:720px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics article:first-child{grid-column:1/-1}.heading{margin-top:22px}.cameraBox{height:200px}.bar{min-height:57px}.badge{font-size:10px}.heading a{font-size:12px}}
-</style></head><body>
-<header><div class="bar"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>VitalMind</div><span id="mode" class="badge">Connecting…</span></div></header>
-<main><div class="heading"><h1>Sensor overview</h1><a href="#diagnostics">Stream status ↓</a></div><div id="errors" role="alert"></div>
-<section class="metrics" aria-label="Sensor metrics"><article><h2>Temperature</h2><div class="value" id="skin">—</div><div class="sub" id="skin-age">Waiting for sensor</div></article><article id="ambient-card" hidden><h2>Ambient temperature</h2><div class="value" id="ambient">—</div><div class="sub" id="ambient-age">Waiting for sensor</div></article><article><h2>Audio received</h2><div class="value" id="audio-rate">—</div><div class="sub" id="audio-rate-note">Frames per second</div></article><article><h2>Camera capture</h2><div class="value" id="camera-rate">—</div><div class="sub" id="camera-rate-note">Waiting for camera</div></article></section>
-<section class="grid" aria-label="Live monitors"><article class="vitals"><h2>Control D · device-reported vitals</h2><div><div class="sub">Heart rate</div><div class="value" id="heart-rate">—</div></div><div><div class="sub">SpO₂</div><div class="value" id="spo2">—</div></div><footer><p class="sub" id="oximeter-message" aria-live="polite">Waiting for readings</p><small id="oximeter-rate"></small></footer></article><article><h2>Microphone waveform</h2><canvas id="left"></canvas></article><article id="second-channel" hidden><h2>Microphone · channel 2 (stereo only)</h2><canvas id="right"></canvas></article><article><h2>Camera monitor</h2><div class="cameraBox"><img id="camera" alt="Camera monitor" hidden><span id="camera-empty">Camera not enabled</span></div><p class="sub" id="camera-analysis"></p><p class="sub" id="camera-info">Waiting for camera status</p><small>Live preview · newest frame only</small></article><article><h2>Microphone playback</h2><div class="controls"><button id="load-audio" disabled>Load latest clip</button><select id="channel" aria-label="Audio playback channel"><option value="stereo">Native channels</option><option value="left">Mono / channel 1</option><option value="right">Channel 2 (stereo only)</option><option value="mix">Mix to mono</option></select><label><input id="normalize" type="checkbox"> Boost preview volume</label></div><audio id="player" controls preload="none"></audio><p id="audio-message" aria-live="polite">Waiting for audio packets.</p><details><summary>Playback details</summary><small>DC offset removed · PCM16 WAV · received samples played consecutively. Capture gaps are not reconstructed. Boosting volume also boosts noise; raw data is unchanged.</small></details><p class="sub" id="audio-levels"></p></article><article class="wide"><h2>ECG · raw ADC counts</h2><canvas id="ecg"></canvas><small id="lead">ECG unavailable</small></article><article class="wide" id="diagnostics"><h2>Acquisition status and timing</h2><div class="table-scroll"><table><thead><tr><th>Stream</th><th>Status</th><th>Packets</th><th>Missing sequence numbers</th><th>Latest arrival</th></tr></thead><tbody id="status-body"></tbody></table></div><details><summary>Synchronization details</summary><div id="timing"></div><small>Sample timestamps are host-synchronized epoch microseconds. Camera timestamps are taken on Jetson after frame reads; frame-accurate audio/video synchronization is not measured. Heart rate and SpO₂ come from Control D. Their timestamps mark ESP32 BLE receipt; device averaging and measurement delay are not measured.</small></details><p id="recording"></p></article></section>
-</main><script>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VitalMind · Sensor overview</title>
+  <style>
+:root {
+  color-scheme: light;
+  --ink: #182e34;
+  --muted: #52686e;
+  --rule: #dce7e8;
+  --paper: #f3f7f7;
+  --surface: #fff;
+  --teal: #126f69;
+  --teal-dark: #0e5651;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 15px/1.5 Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+a { color: var(--teal); }
+:focus-visible { outline: 2px solid #147e75; outline-offset: 3px; }
+[id] { scroll-margin-top: 20px; }
+p { margin: 10px 0; }
+small, .sub { color: var(--muted); font-size: 0.83rem; overflow-wrap: anywhere; }
+
+.shell { display: grid; grid-template-columns: 198px minmax(0, 1fr); min-height: 100vh; }
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  padding: 20px 14px;
+  border-right: 1px solid var(--rule);
+  background: var(--surface);
+}
+.brand {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0 8px;
+  color: var(--ink);
+  font-size: 1.38rem;
+  font-weight: 760;
+  letter-spacing: -0.05em;
+  text-decoration: none;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: white;
+  background: var(--teal);
+}
+.mark .icon { width: 23px; height: 21px; }
+.sidebar nav { display: grid; gap: 4px; }
+.nav-link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 11px;
+  border-radius: 6px;
+  color: #486168;
+  font-size: 0.88rem;
+  font-weight: 620;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.nav-link:hover { background: #edf6f5; color: var(--teal-dark); }
+.nav-link[aria-current="location"] { background: var(--teal); color: white; }
+
+.icon {
+  display: inline-grid;
+  position: relative;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: inherit;
+}
+.icon::before, .icon::after { content: ""; position: absolute; }
+.icon-overview::before {
+  inset: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  background: linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat,
+              linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat;
+}
+.icon-pulse::before {
+  inset: 1px;
+  background: currentColor;
+  clip-path: polygon(0 49%, 25% 49%, 37% 22%, 52% 72%, 65% 42%, 75% 49%, 100% 49%, 100% 59%, 72% 59%, 67% 55%, 51% 89%, 36% 45%, 31% 59%, 0 59%);
+}
+.icon-video::before { inset: 3px 5px 3px 1px; border: 1.5px solid currentColor; border-radius: 3px; }
+.icon-video::after { inset: 5px 1px 5px 12px; border: 1.5px solid currentColor; border-left: 0; border-radius: 0 2px 2px 0; }
+.icon-chat::before { inset: 2px 1px 4px; border: 1.5px solid currentColor; border-radius: 4px; }
+.icon-chat::after { bottom: 2px; left: 5px; width: 3px; height: 4px; border-left: 1.5px solid currentColor; transform: skewY(-32deg); }
+.icon-document::before { inset: 1px 3px; border: 1.5px solid currentColor; border-radius: 2px; }
+.icon-document::after { inset: 5px 6px; background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 3px); }
+.icon-stream::before {
+  inset: 2px;
+  background: linear-gradient(currentColor, currentColor) left bottom / 2px 35% no-repeat,
+              linear-gradient(currentColor, currentColor) center bottom / 2px 65% no-repeat,
+              linear-gradient(currentColor, currentColor) right bottom / 2px 100% no-repeat;
+}
+.icon-thermo::before { width: 6px; height: 11px; top: 1px; border: 1.5px solid currentColor; border-radius: 4px 4px 0 0; }
+.icon-thermo::after { width: 8px; height: 8px; bottom: 0; border: 1.5px solid currentColor; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--card-bg, white); background: currentColor; }
+.icon-drop::before { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 0 55% 55% 55%; transform: rotate(45deg); }
+.icon-mic::before { width: 5px; height: 9px; top: 1px; border: 1.5px solid currentColor; border-radius: 4px; }
+.icon-mic::after { width: 11px; height: 9px; top: 4px; border: 1.5px solid currentColor; border-top: 0; border-radius: 0 0 6px 6px; background: linear-gradient(currentColor,currentColor) center bottom / 1px 2px no-repeat; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px clamp(16px,3vw,34px);
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
+}
+.workspace-name { color: var(--muted); font-size: 0.9rem; font-weight: 650; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid #dce7e7;
+  border-radius: 24px;
+  background: #f5f8f8;
+  color: #4b646b;
+  font-size: 0.79rem;
+  font-weight: 670;
+}
+.badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.badge[data-state="live"] { background: #eaf7f1; border-color: #cfe8dc; color: #146947; }
+.badge[data-state="demo"] { background: #fcf4e5; border-color: #efdfbd; color: #775018; }
+.badge[data-state="offline"] { background: #fff0ee; border-color: #f5d6d2; color: #9a433c; }
+
+main { max-width: 1540px; margin: auto; padding: 26px clamp(16px,3vw,34px) 44px; }
+h1 { margin: 0 0 20px; font-size: clamp(1.65rem, 3vw, 2.25rem); line-height: 1.13; letter-spacing: -0.045em; font-weight: 750; }
+h2 { margin: 0 0 12px; font-size: 1.07rem; line-height: 1.35; letter-spacing: -0.015em; font-weight: 720; }
+#errors { white-space: pre-wrap; overflow-wrap: anywhere; }
+#errors:not(:empty) {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid #f0d5d1;
+  border-radius: 7px;
+  background: #fff3f1;
+  color: #883b36;
+}
+
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr)); gap: 10px; }
+.metric {
+  --card-bg: #edf8f4;
+  --card-border: #d4eae1;
+  --card-accent: #246c57;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 122px;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+.metric-heart { --card-bg: #eaf3ff; --card-border: #d3e3f6; --card-accent: #2b598a; }
+.metric-oxygen { --card-bg: #f2edfc; --card-border: #e4d9f3; --card-accent: #684d94; }
+.metric-ambient { --card-bg: #eaf8fa; --card-border: #d5e9ec; --card-accent: #2d6876; }
+.metric-audio { --card-bg: #fbf6e7; --card-border: #efe4c4; --card-accent: #785315; }
+.metric-camera { --card-bg: #eaf7f8; --card-border: #d4e9eb; --card-accent: #256873; }
+.metric-label { display: flex; align-items: flex-start; justify-content: space-between; gap: 5px; }
+.metric h2 { margin: 0; font-size: 0.82rem; letter-spacing: 0; }
+.metric .icon { color: var(--card-accent); }
+.value {
+  margin: 7px 0 4px;
+  color: var(--card-accent);
+  font-size: clamp(1.2rem, 2.05vw, 1.87rem);
+  font-weight: 740;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.metric .sub { font-size: 0.77rem; }
+.oximeter-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+}
+.oximeter-status strong { font-size: 0.82rem; }
+.oximeter-status small { padding-left: 11px; border-left: 1px solid #cbdcdc; }
+
+.stack { display: grid; gap: 15px; }
+.dashboard-panels { margin-top: 19px; }
+.panel {
+  min-width: 0;
+  padding: clamp(14px, 1.6vw, 21px);
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 2px 5px #143f4606;
+}
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 9px 15px; flex-wrap: wrap; margin-bottom: 13px; }
+.panel-head h2 { margin: 0; }
+.panel-head .sub { margin-top: 2px; }
+.panel-status { padding: 4px 8px; border: 1px solid var(--rule); border-radius: 20px; background: #f5f9f9; }
+.media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 15px; }
+canvas {
+  display: block;
+  width: 100%;
+  height: 148px;
+  border: 1px solid #e3eded;
+  border-radius: 7px;
+  background: #f8fbfb;
+}
+#ecg { height: clamp(205px, 25vw, 292px); }
+.cameraBox {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid #dde8e9;
+  border-radius: 7px;
+  color: var(--muted);
+  background: #eef4f5;
+}
+.cameraBox img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.controls label { font-size: 0.83rem; color: var(--muted); }
+input[type="checkbox"] { accent-color: var(--teal); }
+button, select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #ccdcde;
+  border-radius: 6px;
+  background: white;
+  color: var(--ink);
+  font: 600 0.83rem/1.4 Inter, system-ui, sans-serif;
+}
+button { cursor: pointer; }
+button:not(:disabled):hover { background: #edf6f5; }
+#load-audio { border-color: var(--teal); background: var(--teal); color: white; }
+#load-audio:not(:disabled):hover { background: var(--teal-dark); }
+button:disabled, #load-audio:disabled {
+  color: #596d72;
+  border-color: #dce7e8;
+  background: #edf2f2;
+  cursor: default;
+}
+audio { display: block; width: 100%; margin-top: 10px; }
+#audio-message, #recording { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+summary { color: var(--teal-dark); font-size: 0.85rem; font-weight: 650; cursor: pointer; }
+details[open] summary { margin-bottom: 6px; }
+.table-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 7px; }
+table { border-collapse: collapse; width: 100%; min-width: 515px; text-align: left; font-size: 0.86rem; }
+td, th { padding: 9px 11px; border-bottom: 1px solid var(--rule); }
+th { background: #f1f6f6; color: var(--muted); font-size: 0.8rem; font-weight: 690; }
+tr:last-child td { border-bottom: 0; }
+td:nth-child(n+3) { font-variant-numeric: tabular-nums; }
+#diagnostics details { margin-top: 12px; }
+#timing { margin: 6px 0; overflow-wrap: anywhere; font: 0.79rem/1.6 var(--mono); }
+#recording { margin-bottom: 0; }
+
+@media (max-width: 1040px) {
+  .shell { grid-template-columns: 166px minmax(0, 1fr); }
+  .sidebar { padding-inline: 10px; }
+}
+@media (max-width: 780px) {
+  .shell { display: block; }
+  .sidebar { position: static; height: auto; padding: 13px 16px 10px; gap: 10px; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .brand { margin: 0; }
+  .sidebar nav { display: flex; flex-wrap: wrap; }
+  .nav-link { padding: 7px 9px; }
+  .topbar { min-height: 48px; }
+  main { padding-top: 19px; }
+}
+@media (max-width: 590px) {
+  .media-grid { grid-template-columns: minmax(0, 1fr); }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric { min-height: 102px; padding: 10px 11px; }
+  .metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .oximeter-status small { border-left: 0; padding-left: 0; }
+  .workspace-name { font-size: 0.8rem; }
+  .badge { font-size: 0.73rem; }
+}
+@media (max-width: 340px) { .metrics { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span class="mark"><span class="icon icon-pulse" aria-hidden="true"></span></span>VitalMind</a>
+      <nav aria-label="Dashboard sections">
+        <a class="nav-link" href="#overview"><span class="icon icon-overview" aria-hidden="true"></span>Overview</a>
+        <a class="nav-link" href="#waveforms"><span class="icon icon-pulse" aria-hidden="true"></span>ECG</a>
+        <a class="nav-link" href="#media"><span class="icon icon-video" aria-hidden="true"></span>Audio &amp; camera</a>
+        <a class="nav-link" href="#diagnostics"><span class="icon icon-stream" aria-hidden="true"></span>Stream status</a>
+      </nav>
+    </aside>
+    <div>
+      <header class="topbar">
+        <span class="workspace-name">Patient monitoring</span>
+        <span id="mode" class="badge">Connecting…</span>
+      </header>
+      <main>
+        <section id="overview" aria-labelledby="page-title">
+          <h1 id="page-title">Sensor overview</h1>
+          <div id="errors" role="alert"></div>
+          <div class="metrics" aria-label="Sensor metrics">
+          <article class="metric metric-temperature">
+            <div class="metric-label"><h2>Temperature</h2><span class="icon icon-thermo" aria-hidden="true"></span></div>
+            <div class="value" id="skin">—</div>
+            <div class="sub" id="skin-age">Waiting for sensor</div>
+          </article>
+          <article class="metric metric-ambient" id="ambient-card" hidden>
+            <div class="metric-label"><h2>Ambient temperature</h2><span class="icon icon-thermo" aria-hidden="true"></span></div>
+            <div class="value" id="ambient">—</div>
+            <div class="sub" id="ambient-age">Waiting for sensor</div>
+          </article>
+          <article class="metric metric-heart">
+            <div class="metric-label"><h2>Heart rate</h2><span class="icon icon-pulse" aria-hidden="true"></span></div>
+            <div class="value" id="heart-rate">—</div>
+          </article>
+          <article class="metric metric-oxygen">
+            <div class="metric-label"><h2>SpO₂</h2><span class="icon icon-drop" aria-hidden="true"></span></div>
+            <div class="value" id="spo2">—</div>
+          </article>
+          <article class="metric metric-audio">
+            <div class="metric-label"><h2>Audio received</h2><span class="icon icon-mic" aria-hidden="true"></span></div>
+            <div class="value" id="audio-rate">—</div>
+            <div class="sub" id="audio-rate-note">Frames per second</div>
+          </article>
+          <article class="metric metric-camera">
+            <div class="metric-label"><h2>Camera capture</h2><span class="icon icon-video" aria-hidden="true"></span></div>
+            <div class="value" id="camera-rate">—</div>
+            <div class="sub" id="camera-rate-note">Waiting for camera</div>
+          </article>
+          </div>
+          <div class="oximeter-status">
+            <strong>Control D · device-reported vitals</strong>
+            <span class="sub" id="oximeter-message" aria-live="polite">Waiting for readings</span>
+            <small id="oximeter-rate"></small>
+          </div>
+        </section>
+        <div class="stack dashboard-panels">
+          <article class="panel" id="waveforms">
+            <div class="panel-head">
+              <div><h2>ECG waveform</h2><div class="sub">Raw ADC counts</div></div>
+              <small class="panel-status" id="lead">ECG unavailable</small>
+            </div>
+            <canvas id="ecg" aria-label="ECG waveform in raw ADC counts"></canvas>
+          </article>
+          <section class="media-grid" id="media" aria-label="Audio and camera">
+            <div class="stack">
+              <article class="panel"><h2>Microphone waveform</h2><canvas id="left" aria-label="Microphone channel 1 waveform"></canvas></article>
+              <article class="panel" id="second-channel" hidden><h2>Microphone · channel 2 (stereo only)</h2><canvas id="right" aria-label="Microphone channel 2 waveform"></canvas></article>
+              <article class="panel"><h2>Microphone playback</h2><div class="controls"><button id="load-audio" disabled>Load latest clip</button><select id="channel" aria-label="Audio playback channel"><option value="stereo">Native channels</option><option value="left">Mono / channel 1</option><option value="right">Channel 2 (stereo only)</option><option value="mix">Mix to mono</option></select><label><input id="normalize" type="checkbox"> Boost preview volume</label></div><audio id="player" controls preload="none"></audio><p id="audio-message" aria-live="polite">Waiting for audio packets.</p><details><summary>Playback details</summary><small>DC offset removed · PCM16 WAV · received samples played consecutively. Capture gaps are not reconstructed. Boosting volume also boosts noise; raw data is unchanged.</small></details><p class="sub" id="audio-levels"></p></article>
+            </div>
+            <article class="panel"><h2>Camera monitor</h2><div class="cameraBox"><img id="camera" alt="Camera monitor" hidden><span id="camera-empty">Camera not enabled</span></div><p class="sub" id="camera-analysis"></p><p class="sub" id="camera-info">Waiting for camera status</p><small>Live preview · newest frame only</small></article>
+          </section>
+          <article class="panel" id="diagnostics"><h2>Acquisition status and timing</h2><div class="table-scroll"><table><thead><tr><th>Stream</th><th>Status</th><th>Packets</th><th>Missing sequence numbers</th><th>Latest arrival</th></tr></thead><tbody id="status-body"></tbody></table></div><details><summary>Synchronization details</summary><div id="timing"></div><small>Sample timestamps are host-synchronized epoch microseconds. Camera timestamps are taken on Jetson after frame reads; frame-accurate audio/video synchronization is not measured. Heart rate and SpO₂ come from Control D. Their timestamps mark ESP32 BLE receipt; device averaging and measurement delay are not measured.</small></details><p id="recording"></p></article>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script>
 const byId=id=>document.getElementById(id);let state=null,audioURL=null,cameraBusy=false,loadingAudio=false;
-function draw(id,series){const c=byId(id),r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;c.width=Math.max(1,r.width*d);c.height=r.height*d;const ctx=c.getContext('2d');ctx.scale(d,d);const w=r.width,h=r.height;ctx.strokeStyle='#294158';for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(0,h*i/5);ctx.lineTo(w,h*i/5);ctx.stroke()}let lo=Infinity,hi=-Infinity,t0=Infinity,t1=-Infinity;for(const s of series)for(const [t,v] of s.data){lo=Math.min(lo,v);hi=Math.max(hi,v);t0=Math.min(t0,t);t1=Math.max(t1,t)}if(!Number.isFinite(lo)){ctx.fillStyle='#a4b6cb';ctx.font='13px system-ui';ctx.fillText('Waiting for signal',12,h/2);return}for(const s of series){ctx.strokeStyle=s.color;ctx.lineWidth=1.4;ctx.beginPath();s.data.forEach(([t,v],i)=>{const x=12+(t-t0)/(t1-t0||1)*(w-24),y=h-20-(v-lo)/(hi-lo||1)*(h-44);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}ctx.fillStyle='#a4b6cb';ctx.font='11px system-ui';ctx.fillText(`${lo}–${hi} counts · ${(t1-t0).toFixed(1)} s`,12,14)}
+function draw(id, series) {
+  const canvas = byId(id);
+  const {width, height} = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+
+  const pixelRatio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * pixelRatio);
+  canvas.height = Math.round(height * pixelRatio);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(pixelRatio, pixelRatio);
+
+  const left = 56, right = width - 13, top = 27, bottom = height - 25;
+  const rows = 4;
+  const columns = Math.max(2, Math.min(7, Math.floor((right - left) / 78)));
+  const axisText = '#496269';
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#dfebed';
+  ctx.beginPath();
+  for (let i = 0; i <= rows; i++) {
+    const y = top + i * (bottom - top) / rows;
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+  }
+  for (let i = 0; i <= columns; i++) {
+    const x = left + i * (right - left) / columns;
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+  }
+  ctx.stroke();
+
+  let lo = Infinity, hi = -Infinity, first = Infinity, last = -Infinity;
+  for (const {data} of series) {
+    for (const [time, value] of data) {
+      lo = Math.min(lo, value);
+      hi = Math.max(hi, value);
+      first = Math.min(first, time);
+      last = Math.max(last, time);
+    }
+  }
+  if (!Number.isFinite(lo)) {
+    ctx.fillStyle = '#38565d';
+    ctx.font = '13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('Waiting for signal', (left + right) / 2, (top + bottom) / 2);
+    return;
+  }
+
+  const span = last - first;
+  const range = hi - lo;
+  const xFor = time => span ? left + (time - first) / span * (right - left) : (left + right) / 2;
+  const yFor = value => range ? bottom - (value - lo) / range * (bottom - top) : (top + bottom) / 2;
+
+  ctx.fillStyle = axisText;
+  ctx.font = '10px system-ui';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= rows; i++) {
+    if (!range && i !== rows / 2) continue;
+    const y = top + i * (bottom - top) / rows;
+    ctx.fillText(Math.round(hi - range * i / rows).toLocaleString(), left - 7, y, left - 12);
+  }
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= columns; i++) {
+    if (!span && i !== 0) continue;
+    const x = left + i * (right - left) / columns;
+    ctx.fillText((span * i / columns).toFixed(span < 1 ? 2 : 1), x, bottom + 12);
+  }
+  ctx.textAlign = 'left';
+  ctx.font = '11px system-ui';
+  ctx.fillText(`${lo}–${hi} counts · ${span.toFixed(1)} s`, 12, 12, width - 24);
+
+  for (const {data, color} of series) {
+    if (!data.length) continue;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = id === 'ecg' ? 1.7 : 1.15;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    data.forEach(([time, value], index) => {
+      if (index === 0) ctx.moveTo(xFor(time), yFor(value));
+      else ctx.lineTo(xFor(time), yFor(value));
+    });
+    ctx.stroke();
+    if (data.length === 1) {
+      const [[time, value]] = data;
+      ctx.beginPath();
+      ctx.arc(xFor(time), yFor(value), 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'ecg') {
+      ctx.lineTo(xFor(data[data.length - 1][0]), bottom);
+      ctx.lineTo(xFor(data[0][0]), bottom);
+      ctx.closePath();
+      const fill = ctx.createLinearGradient(0, top, 0, bottom);
+      fill.addColorStop(0, '#147b7330');
+      fill.addColorStop(1, '#147b7304');
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+  }
+}
 function renderOximeterVitals(v){const live=v?.status==='valid'&&v.age_s!=null&&v.age_s<3;byId('heart-rate').textContent=live&&v.heart_rate_bpm!=null?v.heart_rate_bpm.toFixed(1)+' bpm':'—';byId('spo2').textContent=live&&v.spo2_percent!=null?v.spo2_percent.toFixed(1)+' %':'—';byId('oximeter-message').textContent=v?.message||'Waiting for Control D readings'}
 function fresh(s,name){const n=s.nodes[name];return n.enabled&&n.age_s!=null&&n.age_s<2}
-function render(s){state=s;byId('mode').dataset.state=s.demo?'demo':'live';byId('mode').textContent=s.demo?'DEMO · simulated data':'LIVE · sensor data';byId('errors').textContent=[...s.errors,...(s.camera.error?[s.camera.error]:[])].join('\n');byId('ambient-card').hidden=Boolean(s.temperatures.tmp117)||!s.temperatures.ambient;for(const key of ['skin','ambient']){const t=key==='skin'?(s.temperatures.tmp117??s.temperatures.skin):s.temperatures.ambient;byId(key).textContent=t?.value!=null&&t.age_s<3?t.value.toFixed(2)+' °C':'—';byId(key+'-age').textContent=t?`${t.age_s.toFixed(1)} s ago${t.age_s>=3?' · stale':''}`:'Waiting for sensor'}const a=s.nodes.audio;const input=s.audio_input||{};const mono=input.channels===1;byId('second-channel').hidden=mono||!a.enabled;const rightOption=byId('channel').querySelector('option[value=right]');rightOption.disabled=mono;if(mono&&byId('channel').value==='right')byId('channel').value='left';byId('audio-rate').textContent=a.received_rate_hz==null?'—':`${a.received_rate_hz.toFixed(0)}/s`;byId('audio-rate-note').textContent=a.target_rate_hz?`${input.source||'audio'} · ${input.channels||2} ch · target ${a.target_rate_hz}/s · ${a.frames} frames received${fresh(s,'audio')?'':' · stale'}`:'Frames per second';const c=s.camera;const vision=c.analysis;byId('camera-analysis').textContent=vision?(vision.status==='ready'?'Full-body detections in sampled frame: '+vision.detections:'Person detector: '+(vision.error||vision.status)):'';byId('camera-rate').textContent=c.enabled?`${c.actual_fps.toFixed(1)} FPS`:'Off';byId('camera-rate-note').textContent=c.enabled?`${c.width}×${c.height} · target ${c.target_fps} FPS`:'Start backend with --camera';byId('camera-info').textContent=c.enabled?`${c.frames} frames · ${c.read_failures} read failures · latest ${c.age_s==null?'waiting':c.age_s.toFixed(1)+' s ago'}${c.demo?' · simulated':''}`:'USB camera not selected';byId('load-audio').disabled=loadingAudio||!s.audio_clip.available;const levels=s.audio_levels;byId('audio-levels').textContent=levels?`Raw peak by channel: ${levels.peak_raw.map(x=>x.toFixed(0)).join(' / ')} · RMS by channel: ${levels.rms_raw.map(x=>x.toFixed(0)).join(' / ')}`:'';renderOximeterVitals(s.oximeter_vitals);draw('ecg',[{data:fresh(s,'vitals')?s.traces.ecg:[],color:'#34d399'}]);for(const name of (mono?['left']:['left','right']))draw(name,[{data:fresh(s,'audio')?s.traces[name]:[],color:'#38bdf8'}]);byId('lead').textContent=s.lead_off==null?'ECG unavailable':s.lead_off?'Electrode lead-off detected':'Electrode leads attached';byId('oximeter-rate').textContent=s.nodes.vitals.received_rate_hz==null?'Waiting for Control D':`Received ${s.nodes.vitals.received_rate_hz.toFixed(1)} oximeter updates/s · ${s.oximeter_vitals.connected?'BLE connected':'BLE disconnected'}`;byId('status-body').replaceChildren();for(const [name,n] of Object.entries(s.nodes)){const row=document.createElement('tr');for(const text of [name,!n.enabled?'disabled':n.age_s==null?'waiting':n.age_s<2?'receiving':'stale',n.packets,n.gaps,n.age_s==null?'—':n.age_s.toFixed(1)+' s ago']){const td=document.createElement('td');td.textContent=text;row.append(td)}byId('status-body').append(row)}byId('timing').textContent=Object.entries(s.nodes).map(([name,n])=>`${name}: latest sample ${n.last_timestamp_us??'—'} µs · host-minus-sample age ${n.sample_age_s??'—'} s · ${n.resets} counter resets · ${n.out_of_order} repeated/out-of-order packets`).join(' | ')+(c.last_timestamp_us?' | camera frame '+c.last_timestamp_us+' µs':'');byId('recording').textContent=s.demo?'Demo mode: no recording':s.session?'Recording sensor packets and processed vitals: '+s.session:'Preview only: no sensor recordings saved. Add --record to save packets and windows.';if(!c.enabled||c.age_s==null||c.age_s>=3){byId('camera').hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent=!c.enabled?'Camera not enabled':c.error||'Waiting for fresh camera frame'}if(!s.audio_clip.available&&!audioURL)byId('audio-message').textContent=a.enabled?'Waiting for fresh audio packets.':'Microphone not enabled; start with --audio-device.'}
+function render(s){state=s;byId('mode').dataset.state=s.demo?'demo':'live';byId('mode').textContent=s.demo?'DEMO · simulated data':'LIVE · sensor data';byId('errors').textContent=[...s.errors,...(s.camera.error?[s.camera.error]:[])].join('\n');byId('ambient-card').hidden=Boolean(s.temperatures.tmp117)||!s.temperatures.ambient;for(const key of ['skin','ambient']){const t=key==='skin'?(s.temperatures.tmp117??s.temperatures.skin):s.temperatures.ambient;byId(key).textContent=t?.value!=null&&t.age_s<3?t.value.toFixed(2)+' °C':'—';byId(key+'-age').textContent=t?`${t.age_s.toFixed(1)} s ago${t.age_s>=3?' · stale':''}`:'Waiting for sensor'}const a=s.nodes.audio;const input=s.audio_input||{};const mono=input.channels===1;byId('second-channel').hidden=mono||!a.enabled;const rightOption=byId('channel').querySelector('option[value=right]');rightOption.disabled=mono;if(mono&&byId('channel').value==='right')byId('channel').value='left';byId('audio-rate').textContent=a.received_rate_hz==null?'—':`${a.received_rate_hz.toFixed(0)}/s`;byId('audio-rate-note').textContent=a.target_rate_hz?`${input.source||'audio'} · ${input.channels||2} ch · target ${a.target_rate_hz}/s · ${a.frames} frames received${fresh(s,'audio')?'':' · stale'}`:'Frames per second';const c=s.camera;const vision=c.analysis;byId('camera-analysis').textContent=vision?(vision.status==='ready'?'Full-body detections in sampled frame: '+vision.detections:'Person detector: '+(vision.error||vision.status)):'';byId('camera-rate').textContent=c.enabled?`${c.actual_fps.toFixed(1)} FPS`:'Off';byId('camera-rate-note').textContent=c.enabled?`${c.width}×${c.height} · target ${c.target_fps} FPS`:'Start backend with --camera';byId('camera-info').textContent=c.enabled?`${c.frames} frames · ${c.read_failures} read failures · latest ${c.age_s==null?'waiting':c.age_s.toFixed(1)+' s ago'}${c.demo?' · simulated':''}`:'USB camera not selected';byId('load-audio').disabled=loadingAudio||!s.audio_clip.available;const levels=s.audio_levels;byId('audio-levels').textContent=levels?`Raw peak by channel: ${levels.peak_raw.map(x=>x.toFixed(0)).join(' / ')} · RMS by channel: ${levels.rms_raw.map(x=>x.toFixed(0)).join(' / ')}`:'';renderOximeterVitals(s.oximeter_vitals);draw('ecg',[{data:fresh(s,'vitals')?s.traces.ecg:[],color:'#177e72'}]);for(const name of (mono?['left']:['left','right']))draw(name,[{data:fresh(s,'audio')?s.traces[name]:[],color:'#356c9f'}]);byId('lead').textContent=s.lead_off==null?'ECG unavailable':s.lead_off?'Electrode lead-off detected':'Electrode leads attached';byId('oximeter-rate').textContent=s.nodes.vitals.received_rate_hz==null?'Waiting for Control D':`Received ${s.nodes.vitals.received_rate_hz.toFixed(1)} oximeter updates/s · ${s.oximeter_vitals.connected?'BLE connected':'BLE disconnected'}`;byId('status-body').replaceChildren();for(const [name,n] of Object.entries(s.nodes)){const row=document.createElement('tr');for(const text of [name,!n.enabled?'disabled':n.age_s==null?'waiting':n.age_s<2?'receiving':'stale',n.packets,n.gaps,n.age_s==null?'—':n.age_s.toFixed(1)+' s ago']){const td=document.createElement('td');td.textContent=text;row.append(td)}byId('status-body').append(row)}byId('timing').textContent=Object.entries(s.nodes).map(([name,n])=>`${name}: latest sample ${n.last_timestamp_us??'—'} µs · host-minus-sample age ${n.sample_age_s??'—'} s · ${n.resets} counter resets · ${n.out_of_order} repeated/out-of-order packets`).join(' | ')+(c.last_timestamp_us?' | camera frame '+c.last_timestamp_us+' µs':'');byId('recording').textContent=s.demo?'Demo mode: no recording':s.session?'Recording sensor packets and processed vitals: '+s.session:'Preview only: no sensor recordings saved. Add --record to save packets and windows.';if(!c.enabled||c.age_s==null||c.age_s>=3){byId('camera').hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent=!c.enabled?'Camera not enabled':c.error||'Waiting for fresh camera frame'}if(!s.audio_clip.available&&!audioURL)byId('audio-message').textContent=a.enabled?'Waiting for fresh audio packets.':'Microphone not enabled; start with --audio-device.'}
 async function update(){try{const r=await fetch('/api/live',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);render(await r.json())}catch(e){state=null;byId('camera-analysis').textContent='';byId('mode').dataset.state='offline';byId('mode').textContent='Backend disconnected';byId('errors').textContent='Cannot reach backend: '+e.message;byId('load-audio').disabled=true;for(const id of ['ecg','left','right'])draw(id,[]);for(const id of ['skin','ambient','audio-rate','camera-rate','heart-rate','spo2'])byId(id).textContent='—';byId('camera').hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent='Backend disconnected';byId('recording').textContent='Recording status unknown';byId('oximeter-message').textContent='Backend disconnected'}finally{setTimeout(update,500)}}
 async function loadAudio(){loadingAudio=true;byId('load-audio').disabled=true;byId('audio-message').textContent='Preparing latest clip…';try{const q=new URLSearchParams({channel:byId('channel').value,normalize:byId('normalize').checked?'1':'0',t:Date.now()});const r=await fetch('/api/audio/latest.wav?'+q,{cache:'no-store'});if(!r.ok)throw Error(await r.text());const blob=await r.blob();if(audioURL)URL.revokeObjectURL(audioURL);audioURL=URL.createObjectURL(blob);const player=byId('player');player.src=audioURL;player.load();byId('audio-message').textContent=`${Number(r.headers.get('X-Audio-Duration')).toFixed(2)} s clip · ${r.headers.get('X-Audio-Received-Frames')} received frames · consecutive playback; capture gaps are not reconstructed. Press Play below.`}catch(e){byId('audio-message').textContent=e.message}finally{loadingAudio=false;byId('load-audio').disabled=!state?.audio_clip.available}}
 function cameraTick(){if(state?.camera.enabled&&state.camera.age_s!=null&&state.camera.age_s<3&&!cameraBusy){cameraBusy=true;const img=byId('camera');img.onload=()=>{cameraBusy=false;if(state?.camera.age_s<3){img.hidden=false;byId('camera-empty').hidden=true}};img.onerror=()=>{cameraBusy=false;img.hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent='Camera frame unavailable'};img.src='/api/camera/frame?t='+Date.now()}setTimeout(cameraTick,200)}
 byId('load-audio').addEventListener('click',loadAudio);update();cameraTick();
-</script></body></html>
+
+const sectionLinks = document.querySelectorAll('.nav-link');
+function showCurrentSection() {
+  for (const link of sectionLinks) {
+    const isCurrent = link.hash === (location.hash || '#overview');
+    if (isCurrent) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('hashchange', showCurrentSection);
+showCurrentSection();
+  </script>
+</body>
+</html>
