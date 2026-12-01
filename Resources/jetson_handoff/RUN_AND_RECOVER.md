@@ -1,3 +1,5 @@
+> **Current startup — 1 December 2026.** Use [START_CURRENT_SETUP.md](START_CURRENT_SETUP.md) for the integrated dashboard, camera observer, Whisper Small, models, and VPN access. This older runbook remains as the baseline recovery record.
+
 # Recover, verify and restart the Jetson project
 
 These instructions describe the recorded deployment. Startup/device binding and a user-triggered voice turn were exercised again on 12 November; complete source recovery and the full software suite were not. Four deployed files are available in [a partial snapshot](recovered_source_20261112/README.md), which cannot run independently. Root `Code/` now has the upstream ESP32 TMP117 change; reconcile it with the SSD voice/review source and actual wiring before deployment. First verify paths, current hardware and ownership.

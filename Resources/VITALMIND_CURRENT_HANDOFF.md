@@ -1,3 +1,5 @@
+> **Updated handoff index — 1 December 2026.** The [implementation and research record](FINAL_IMPLEMENTATION_AND_RESEARCH.md) and [startup runbook](jetson_handoff/START_CURRENT_SETUP.md) describe the later integrated dashboard, Whisper Small selection, YOLO video observer, LoRA pilot, measured results and source differences. The dated content below is retained as the November 20 checkpoint.
+
 > **Model results superseded:** read [today’s audio/video update](MODEL_TRAINING_UPDATE_20261120.md) for the newer precision profile and completed offline video experiments. Sensor integration details below remain historical.
 
 # Start here: VitalMind handoff — 20 November 2026

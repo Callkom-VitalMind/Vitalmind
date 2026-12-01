@@ -339,3 +339,49 @@ negative recordings are needed before further improvement claims.
 ## Final bounded audio search and publication checkpoint
 
 Added participant-grouped RBF head experiment: precision54.55%,recall91.53%,F1=.6835 on previously exposed comparison clips. Worse than preferred linear head; not promoted. Preferred remains precision67.11%,recall86.44%,F1=.7556,offline only. Video job stopped, MoveNet downloaded only. Public aggregate table and exact deployed source exported for teammate continuation; no private model/data assets included.
+
+
+## 1 December 2026 — consolidated presentation and startup handoff
+
+Published documentation of the work through the latest user-reported successful
+combined check. The detailed record covers the architecture, source profiles,
+model and dataset decisions, measured audio/video comparisons, local LoRA
+pilot, public numeric-readback evaluation, live sensor/model checks, and known
+limitations. The current runbook identifies the separate SSD app/model/video
+paths, Python runtime, RFCOMM setup, model and detector launch commands, laptop
+tunnel, authorized VPN proxy, readiness checks, shutdown and rollback paths.
+
+Read Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md and
+Resources/jetson_handoff/START_CURRENT_SETUP.md before starting the board.
+The latest teammate firmware inspected was GitHub 3b58a2f. The deployed app was
+/mnt/ssd/vitalmind-staging/findings-integration.q8fK8i and the camera observer
+/mnt/ssd/vitalmind-staging/video-prototype-v0.1.2. Video source and frozen results
+are on handoff/video-v0.1.2 at 81ee1d9. Whisper Small replaced Tiny as preferred
+live ASR after a poor Tiny transcript and a successful repeated phrase. YAMNet
+flagged a live cough. MedGemma's live answer matched both attached oximeter
+readings in 26.3 seconds. TMP117 sent three valid 28.11–28.18 °C readings over
+RFCOMM and later showed 27.04 °C in the dashboard. ECG samples arrived, with
+waveform-quality validation still pending. USB-controller failures required
+reboot, and the original trigger remains unresolved.
+
+The laptop completed a 16-step text-only QLoRA pilot with 1,114,112 trainable
+parameters using MIMIC-IV-derived value summaries. Its adapter remains an
+offline candidate. The live Ollama alias uses the original MedGemma. A public
+100-record paired readback comparison preserved numeric fields in 100/100
+cases for both base and adapter. Exact-format pass counts were 44/100 and
+50/100, explained by trailing SpO2-unit whitespace; unit-whitespace
+normalization yielded 100/100 for both. All 100 masked cases failed the null
+missing-field check. Clearer instructions fixed two full-note examples for
+the adapter; this has not been established on the expanded set. Aggregate
+evidence is in Resources/verification/MEDGEMMA_PILOT_20261130.json.
+
+Later recorder, scheduler, freshness and oximeter-ordering fixes passed isolated
+Jetson software tests. Their deployment into the active folder needs checking.
+Live voice and fall-score presentation updates were applied. The detailed guide
+preserves these distinctions and the original five research pilots as pending
+controlled studies. The video immediate-advisory development replay found 8/9
+falls with one false event and median 0.84-second delay.
+
+The Jetson was unreachable during preparation of this documentation update.
+Current startup state could not be rechecked. Existing saved evidence and
+source were audited; this update launches no new services or training.

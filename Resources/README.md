@@ -1,3 +1,5 @@
+Current project references are the [implementation and research record](FINAL_IMPLEMENTATION_AND_RESEARCH.md), [startup runbook](jetson_handoff/START_CURRENT_SETUP.md), and [MedGemma aggregate results](verification/MEDGEMMA_PILOT_20261130.json).
+
 # Resources and References
 
 This folder should contain all supporting resources used in the project. These materials help document the research, learning, and external support behind the implementation.
