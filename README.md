@@ -8,7 +8,7 @@ Manual bedside checks leave gaps between rounds. We built VitalMind to see wheth
 
 | I want to… | Open |
 | --- | --- |
-| Review the project | [Final presentation](Presentation/VitalMind_Final_Presentation.pptx) · [Design, models, and datasets](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md) |
+| Review the project | [Final presentation](Presentation/VitalMind_Final_Presentation.pptx) · [Final presentation video](https://drive.google.com/drive/folders/1GUDY2YvIcrAMB8DCvN7j4SV7k-i6ZHCP) · [Design, models, and datasets](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md) |
 | See the dashboard without hardware | [Laptop demo](Demos/README.md#run-the-laptop-demo) · [Recorded ECG replay](Demos/README.md#recorded-ecg-replay) |
 | Run the hardware demo | [Provisioned Jetson startup and checks](Resources/jetson_handoff/START_CURRENT_SETUP.md) · [Android and ward gateway setup](Code/android_vitalmind_alerts/README.md) |
 
