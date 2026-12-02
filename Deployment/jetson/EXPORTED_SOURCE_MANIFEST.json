@@ -119,19 +119,9 @@
       "sha256": "d059a771371a5db10dfd1a5f0e701c6cb410bf8d00903af0b81a8598afb2514c"
     },
     {
-      "path": "Code/vitalmind_pc_receiver/dashboard.html.pre-theme.bak",
-      "bytes": 12980,
-      "sha256": "a645c742ab2ccef8a9485c30883d4f3f700030786822fcf8f22fe504f86b8ae0"
-    },
-    {
       "path": "Code/vitalmind_pc_receiver/dashboard_server.py",
       "bytes": 27688,
       "sha256": "a840d1468c58ce999221e8016aab1faba3829b42208d0df48344a0c94a866391"
-    },
-    {
-      "path": "Code/vitalmind_pc_receiver/dashboard_server.py.pre_review.bak",
-      "bytes": 14802,
-      "sha256": "2153135fa4199616147932233e73796f37a5ce81c8d52c95016fff565f240257"
     },
     {
       "path": "Code/vitalmind_pc_receiver/export_audio_wav.py",
@@ -408,5 +398,13 @@
       "bytes": 5254,
       "sha256": "2a9eeb95d9fedcfc8350495a35d3d7311d4d03a37d7fed8ed2cc82b8b03a62d9"
     }
-  ]
+  ],
+  "archived_backups": {
+    "original_export_commit": "4df89bb",
+    "identical_source_commit": "99cdb9d",
+    "omitted_paths": [
+      "Code/vitalmind_pc_receiver/dashboard.html.pre-theme.bak",
+      "Code/vitalmind_pc_receiver/dashboard_server.py.pre_review.bak"
+    ]
+  }
 }
