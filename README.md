@@ -25,10 +25,8 @@ flowchart LR
 | Problem Statement, Methodology & System Design | 5 | [System design and model decisions](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#1-what-we-built) |
 | IoT Framework & Hardware Implementation | 10 | [Firmware, wiring, and packet formats](Code/README.md), [Control D integration](Code/CONTROL_D_MIGRATION.md), [Android gateway source](Code/android_vitalmind_alerts/) |
 | Deployment, Data Collection & Analysis | 10 | [Jetson startup and checks](Resources/jetson_handoff/START_CURRENT_SETUP.md), [datasets](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#3-datasets-and-their-roles), [measured results](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#4-results-to-use-in-the-presentation), [demo evidence](Demos/) |
-| Question & Answers | 5 | [Viva questions](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#9-viva-questions) |
 | Presentation & Technical Understanding | 5 | [Final presentation PDF](Presentation/VitalMind_Final_Presentation.pdf) |
 | GitHub Submission & Documentation | 5 | [Source map and startup](#start-here), [references and AI disclosure](Resources/) |
-| **Total** | **40** | |
 
 ## Start here
 
