@@ -4,7 +4,7 @@ One phone can monitor multiple Jetsons on the same Wi-Fi. Each registered Jetson
 
 ## Install and pair the phone
 
-Install `build/VitalMindAlerts.apk` on Android 8 or newer. This build uses the same development signing key as the previous APK, so it can update that build without clearing settings.
+Install `build/VitalMindAlerts.apk` on Android 8 or newer. To update an existing install, sign the APK with the same key as the previous build. A clean checkout generates its own local development key on the first build.
 
 1. Put the phone on the same Wi-Fi as the ward gateway.
 2. On the sign-in screen, open **Settings** once. Save the HTTPS address and certificate fingerprint shown in the gateway terminal. Use **Test phone notification** to check the alert sound and allow notifications.
