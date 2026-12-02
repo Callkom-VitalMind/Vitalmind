@@ -41,10 +41,25 @@ class ReplyFormatTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);(root/'runtime').mkdir()
             with patch('voice_chat.urllib.request.build_opener',return_value=Opener()):
-                reply=answer('What is my heart rate?',[],root,{'status':'valid','heart_rate_bpm':71,'spo2_percent':98})
+                reply=answer('How should I interpret my heart rate?',[],root,{'status':'valid','heart_rate_bpm':71,'spo2_percent':98})
         self.assertEqual(reply,'Your heart rate is 71 bpm.')
         self.assertEqual(len(requests),2)
         self.assertEqual(requests[0]['format']['required'],['answer'])
         self.assertNotIn('heart_rate_bpm',requests[0]['messages'][-1]['content'])
+
+    def test_failed_personal_explanation_returns_available_facts(self):
+        context = {'status': 'partial', 'heart_rate_bpm': 72, 'spo2_percent': None}
+        unsafe = {'message': {'content': '{"answer":"Pulse is 72 bpm and SpO2 is 93%."}'}}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'runtime').mkdir()
+            with patch('voice_chat.urllib.request.build_opener') as opener, patch(
+                'voice_chat.json.load', return_value=unsafe
+            ):
+                reply = answer('How should I interpret my pulse and SpO2?', [], root, context)
+        self.assertEqual(opener.return_value.open.call_count, 2)
+        self.assertIn('Heart rate: 72 bpm', reply)
+        self.assertIn('SpO₂: unavailable', reply)
+        self.assertNotIn('93%', reply)
 
 if __name__=='__main__':unittest.main()

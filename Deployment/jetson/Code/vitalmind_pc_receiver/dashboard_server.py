@@ -11,7 +11,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 import numpy as np
 from audio_preview import AudioPreview, make_wav
-from voice_chat import VoiceChat
+from voice_chat import VoiceChat, available_readings
 from camera_preview import CameraPreview
 from camera_analysis import CameraAnalysis
 from vitals_processing import Tmp117Reading, temperature_celsius
@@ -44,18 +44,23 @@ class LiveState:
             now_us=time.time_ns()//1000
             stamp=observation.get("timestamp_us")
             age=observation.get("age_s")
-            fresh=(observation.get("status")=="valid" and observation.get("connected") is True
-                and isinstance(stamp,int) and 0 <= (now_us-stamp)/1e6 < 3
-                and isinstance(age,(int,float)) and 0 <= age < 3 and not self.errors and "vitals" not in self.stream_errors)
-            hr,spo2=observation.get("heart_rate_bpm"),observation.get("spo2_percent")
-            fresh=fresh and all(isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x)
-                and low <= x <= high for x,low,high in ((hr,1,254),(spo2,1,100)))
-            status="valid" if fresh else ("acquisition_error" if self.errors or "vitals" in self.stream_errors else observation.get("status","missing"))
-            if status=="valid" and not fresh:status="stale"
+            status = observation.get("status", "missing")
+            if self.errors or "vitals" in self.stream_errors:
+                status = "acquisition_error"
+            elif observation.get("connected") is not True:
+                status = "disconnected"
+            elif status in {"valid", "partial"} and not (
+                    type(stamp) is int and 0 <= (now_us - stamp) / 1e6 < 3
+                    and type(age) in (int, float) and 0 <= age < 3):
+                status = "stale"
+            readings = available_readings(dict(observation, status=status))
+            present = sum(value is not None for value in readings.values())
+            if status in {"valid", "partial"}:
+                status = ("invalid", "partial", "valid")[present]
             return dict(status=status,source="control_d_oximeter",timing_basis="esp32_ble_receive",
-                attached_at_unix_us=now_us,measurement_timestamp_us=stamp,age_s_at_send=age,
-                reading_id=observation.get("reading_id"),freshness_limit_s=3,
-                heart_rate_bpm=hr if fresh else None,spo2_percent=spo2 if fresh else None,
+                attached_at_unix_us=now_us,measurement_timestamp_us=stamp if present else None,
+                age_s_at_send=age if present else None,reading_id=observation.get("reading_id") if present else None,
+                freshness_limit_s=3,**readings,
                 quality="not_assessed",interpretation_context="Age, activity and symptoms not established")
 
     def stream_failed(self, name, message):

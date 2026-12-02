@@ -45,6 +45,79 @@ def transcribe(path, root):
         raise ValueError("Transcript is too long; record a shorter question.")
     return text
 
+VITAL_FIELDS = {
+    'heart_rate_bpm': ('Heart rate', ' bpm', 1, 254),
+    'spo2_percent': ('SpO₂', '%', 1, 100),
+}
+PULSE = r'(?:heart[ -]rate|pulse(?: rate)?|bpm)'
+OXYGEN = r'(?:sp[o0][2₂]|(?:blood )?oxygen(?: saturation| levels?)?)'
+READ_REQUEST = re.compile(r"\b(?:my|our|current|latest|readings?|show|report|give|read|check|patient'?s)\b", re.I)
+HISTORICAL = re.compile(r'\b(?:earlier|previous|last (?:time|night|reading)|yesterday|history)\b', re.I)
+
+
+def available_readings(context):
+    # Return each usable reading independently from a validated snapshot.
+    readings = dict.fromkeys(VITAL_FIELDS)
+    if context.get('status') in {'valid', 'partial'}:
+        for key, (_, _, low, high) in VITAL_FIELDS.items():
+            value = context.get(key)
+            if type(value) in (int, float) and low <= value <= high:
+                readings[key] = value
+    return readings
+
+
+def requested_readings(text):
+    if re.search(r'\bvitals\b', text, re.I):
+        return tuple(VITAL_FIELDS)
+    return tuple(key for key, pattern in zip(VITAL_FIELDS, (PULSE, OXYGEN))
+                 if re.search(rf'\b{pattern}\b', text, re.I))
+
+
+def vital_readback(text, history, context):
+    # Compose direct reading answers without prompting MedGemma for numbers.
+    fields = requested_readings(text)
+    read_request = READ_REQUEST.search(text)
+    if not fields and re.fullmatch(r'(?:and |what about )?now[?! .]*', text, re.I):
+        previous = next((message['content'] for message in reversed(history)
+                         if message.get('role') == 'user'), '')
+        if READ_REQUEST.search(previous):
+            fields = requested_readings(previous)
+            read_request = True
+    bare_readout = re.fullmatch(rf'(?:{PULSE}|{OXYGEN}|vitals)[?.! ]*', text, re.I)
+    if not fields or not (read_request or bare_readout):
+        return None
+    if re.search(r'\b(?:why|how|explain|compare|trend|cough|fall|camera|temperature|ecg)\b', text, re.I):
+        return None
+    if HISTORICAL.search(text):
+        return 'Historical measurements are unavailable in this chat.'
+
+    reply = vital_summary(fields, context)
+    if re.search(r'\b(?:normal|safe|healthy|okay|good|low|high|dangerous)\b', text, re.I):
+        if any(available_readings(context)[key] is None for key in fields):
+            reply += ' Interpreting it requires a fresh measurement and context such as activity and symptoms.'
+        else:
+            reply += ' Interpretation depends on context such as age, activity, and symptoms.'
+    return reply
+
+
+def vital_summary(fields, context):
+    readings = available_readings(context)
+    facts = [f"{VITAL_FIELDS[key][0]}: {readings[key]:g}{VITAL_FIELDS[key][1]}"
+             if readings[key] is not None else f"{VITAL_FIELDS[key][0]}: unavailable"
+             for key in fields]
+    reply = 'Oximeter readings when you sent the question. ' + '. '.join(facts) + '.'
+    reason = {
+        'stale': 'The last oximeter reading expired.',
+        'disconnected': 'The oximeter is disconnected.',
+        'invalid': 'The oximeter has no usable reading.',
+        'waiting': 'The oximeter is waiting for a fresh reading.',
+        'acquisition_error': 'The receiver could not verify the oximeter reading.',
+    }.get(context.get('status'))
+    if reason:
+        reply += ' ' + reason
+    return reply
+
+
 def reply_problems(reply, text, context):
     """Narrow measurement grounding checks, not general medical validation."""
     issues=[]
@@ -55,29 +128,39 @@ def reply_problems(reply, text, context):
     if len(sentences)!=len(set(sentences)):
         issues.append('Repeated answer text')
     if (re.search(r'\b(normal|safe|healthy)\b',text,re.I)
-        and re.search(r'heart|pulse|spo2|oxygen|saturation',text,re.I)
+        and re.search(rf'{PULSE}|{OXYGEN}',text,re.I)
         and not re.search(r'age|activity|symptom|context|rest|interpret|cannot|can.t',reply,re.I)):
         issues.append('Address whether interpretation needs age, activity or symptoms; do not answer only the measurement')
-    for label,key,question in ((r'(?:heart|pulse)\s+rate','heart_rate_bpm',r'heart|pulse'),
-                               (r'(?:spo2|oxygen\s+saturation)','spo2_percent',r'spo2|oxygen|saturation')):
-        expected=context.get(key) if context.get('status')=='valid' else None
-        if expected is not None and re.search(question,text,re.I):
-            value=f'{expected:g}'
-            numbers=re.findall(r'(?<![\w.])\d+(?:\.\d+)?(?![\w.])',reply)
-            if not any(float(token)==expected for token in numbers):
-                issues.append('Requested measurement must preserve '+key+'='+value)
-        for match in re.finditer(r'\b(?:your\s+(?:current\s+)?|current\s+|latest\s+)?'+label+r'\s*(?:is|:|=|of)\s*(\d+(?:\.\d+)?)',reply,re.I):
-            if expected is None or float(match.group(1))!=expected:
-                issues.append('Unsupported current '+key+' assertion')
+    readings = available_readings(context)
+    fields = requested_readings(text)
+    numbers = re.findall(r'(?<![\w.])\d+(?:\.\d+)?(?![\w.])', reply)
+    for key, label, unit in zip(VITAL_FIELDS, (PULSE, OXYGEN), (r'bpm\b|beats per minute\b', r'%|percent\b')):
+        expected = readings[key]
+        if expected is not None and key in fields:
+            if not any(float(token) == expected for token in numbers):
+                issues.append(f'Requested measurement must preserve {key}={expected:g}')
+        assertions = re.findall(rf'\b{label}\s*(?:is|was|reads?|:|=|of)\s*(-?\d+(?:\.\d+)?)', reply, re.I)
+        if key in fields and READ_REQUEST.search(text):
+            assertions += re.findall(rf'(?<![\w.])(-?\d+(?:\.\d+)?)\s*(?:{unit})', reply, re.I)
+        if any(expected is None or float(value) != expected for value in assertions):
+            issues.append('Unsupported current ' + key + ' assertion')
     return list(dict.fromkeys(issues))
 
 def context_text(context):
-    if context.get('status')!='valid':
-        return 'Current pulse and SpO2 are unavailable (status: '+str(context.get('status','unknown'))+'). Do not reuse earlier readings.'
-    return ('Device-reported pulse: '+f'{context["heart_rate_bpm"]:g}'+' bpm. '
-        'Device-reported oxygen saturation: '+f'{context["spo2_percent"]:g}'+' percent. '
-        'Reading age when sent: '+str(context.get('age_s_at_send','unknown'))+' seconds. '
-        'Source: Control D oximeter via ESP32 BLE receipt. Measurement quality has not been clinically assessed.')
+    readings = available_readings(context)
+    facts = [
+        f'Device-reported {label}: {readings[key]:g}{unit}.' if readings[key] is not None
+        else f'Current {label} is unavailable.'
+        for key, label, unit in (('heart_rate_bpm', 'pulse', ' bpm'),
+                                 ('spo2_percent', 'oxygen saturation', '%'))
+    ]
+    if any(value is not None for value in readings.values()):
+        age = context.get('age_s_at_send')
+        if age is not None:
+            facts.append(f'Reading age when sent: {age} seconds.')
+        facts.append('Source: Control D oximeter via ESP32 BLE receipt.')
+    return ' '.join(facts)
+
 
 def parse_chat_reply(result):
     if result.get('done_reason')=='length':
@@ -98,14 +181,21 @@ def parse_chat_reply(result):
 
 def answer(text, history, root, sensor_context=None):
     context=sensor_context or dict(status='unavailable',heart_rate_bpm=None,spo2_percent=None)
+    readback = vital_readback(text, history, context)
+    if readback is not None:
+        return readback
+    # Previous device readouts are time-bound and must not seed a later generation.
+    history = [message for user, assistant in zip(history[::2], history[1::2])
+               if not (requested_readings(user['content']) or requested_readings(assistant['content']))
+               for message in (user, assistant)]
     with (root/'runtime/single_review.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise RuntimeError("MedGemma is busy reviewing another window. Try Send again shortly.")
         system=("You are VitalMind, a local conversational assistant. Answer the user's actual question concisely, "
             "in at most four sentences. A speech transcript can contain errors; ask for clarification if needed. "
             "Application-provided device observations follow the question. They replace all readings in older chat turns. "
-            "When status=valid, use its exact device-reported pulse and SpO2 if asked; do not claim you lack access. "
-            "When status is not valid, the current values are unavailable; never reuse old values from history. "
+            "When an observation provides a number, preserve the exact value and unit. "
+            "Handle pulse and SpO2 independently. For each unavailable observation, state it is unavailable and never supply a value for it. "
             "Readings describe the moment the question was sent, not necessarily the moment you reply. "
             "Never invent measurements, symptoms or history. Treat user statements as self-reported. "
             "If asked whether a reading is normal, explain that age, activity and symptoms are needed for interpretation; "
@@ -135,6 +225,9 @@ def answer(text, history, root, sensor_context=None):
                 'That answer failed response checks: '+json.dumps(issues)+
                 '. Return one complete JSON object with an answer containing concise prose answering the original question. '
                 'Use only the attached device observations; never copy metadata or invent current readings.')]
+        fields = requested_readings(text)
+        if fields and READ_REQUEST.search(text):
+            return vital_summary(fields, context) + ' MedGemma did not produce a verified explanation.'
         raise RuntimeError('MedGemma could not produce a complete grounded answer. Please retry.')
 
 class VoiceChat:
