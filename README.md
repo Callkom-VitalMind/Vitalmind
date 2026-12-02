@@ -1,91 +1,49 @@
-> **Current handoff — 1 December 2026.** Use the [implementation and research record](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md) for the architecture, model decisions, datasets and results. Use the [current startup runbook](Resources/jetson_handoff/START_CURRENT_SETUP.md) to restart the provisioned Jetson. The November 20 reports below describe earlier checkpoints.
+# VitalMind
 
-> **Latest model-only results:** [Audio/video training update — 20 November 2026](Resources/MODEL_TRAINING_UPDATE_20261120.md). Includes coverage and recall limitations; weights/data remain on Jetson.
+**Team 40 · CallKom · ESW**
 
-> **Continue VitalMind here:** [Current source, measured results and next steps — 20 November 2026](Resources/VITALMIND_CURRENT_HANDOFF.md). Full exported deployment: `Deployment/jetson/`. Read the source-profile and model-only-state notes before running anything.
+VitalMind is a bedside monitoring prototype that brings device-reported pulse and oxygen saturation, temperature, ECG, and room observations into one local dashboard. A Jetson Orin Nano handles acquisition and inference. The Android client displays patient status and can receive fall advisories through a ward gateway.
 
-# VitalMind · Control D update
+```mermaid
+flowchart LR
+    S[Oximeter, TMP117 and AD8232] --> E[ESP32 biosignal node]
+    E -->|Bluetooth SPP| J[Jetson dashboard receiver]
+    M[USB microphone] --> A[Whisper transcription and YAMNet cough flags]
+    V[USB camera] --> F[Pose tracker and fall classifier]
+    A --> J
+    F --> J
+    J -->|Question and timestamped observations| L[Local MedGemma]
+    L -->|Checked reply| J
+    J --> G[Authenticated ward gateway]
+    G --> P[Android patient status and alerts]
+```
 
-Implementation and setup: [Code/CONTROL_D_MIGRATION.md](Code/CONTROL_D_MIGRATION.md).
+## Evaluation evidence
 
-# Project Title
+| Component | Marks | Where to look |
+| --- | ---: | --- |
+| Problem Statement, Methodology & System Design | 5 | [System design and model decisions](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#1-what-we-built) |
+| IoT Framework & Hardware Implementation | 10 | [Firmware, wiring, and packet formats](Code/README.md), [Control D integration](Code/CONTROL_D_MIGRATION.md), [Android gateway source](Code/android_vitalmind_alerts/) |
+| Deployment, Data Collection & Analysis | 10 | [Jetson startup and checks](Resources/jetson_handoff/START_CURRENT_SETUP.md), [datasets](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#3-datasets-and-their-roles), [measured results](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#4-results-to-use-in-the-presentation), [demo evidence](Demos/) |
+| Question & Answers | 5 | [Viva questions](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#9-viva-questions) |
+| Presentation & Technical Understanding | 5 | [Final presentation PDF](Presentation/VitalMind_Final_Presentation.pdf) |
+| GitHub Submission & Documentation | 5 | [Source map and startup](#start-here), [references and AI disclosure](Resources/) |
+| **Total** | **40** | |
 
-### Team Details
-- Team Number: 40
-- Team Name: Callkom
-- Course/Module: ESW
+## Start here
 
----
+- **Jetson with hardware:** use the [provisioned Jetson runbook](Resources/jetson_handoff/START_CURRENT_SETUP.md) to identify the active source, check sensors, and start the local models. Follow the [Android guide](Code/android_vitalmind_alerts/README.md) for the authenticated browser dashboard and phone client.
+- **Laptop without hardware:** run the [simulated dashboard](Demos/README.md#run-the-laptop-demo).
+- **Source layout:** [Code](Code/) holds firmware, receiver code, Android source, and training tools. [Deployment](Deployment/jetson/) holds the exported Jetson integration. [Resources](Resources/) contains reproducibility notes and aggregate results.
 
-# Repository Instructions
+## Selected results
 
-This repository is intended to serve as the project starter for GitHub Classroom. All team members must follow the structure and documentation requirements below to ensure the project is easy to evaluate, reproduce, and review.
+- The selected YAMNet rules achieved **83.9% precision and 79.7% recall** on the 238-clip ROAR development comparison. Precision fell to **36.8%** on the cough-sparse ESC-50 test. [Audio results](Resources/verification/AUDIO_PRECISION_20261120.json)
+- The fall observer issued advisories for **8 of 9** adjudicable falls, with **one false advisory** across 17 development recordings and a **0.84-second median** delay for matched advisories. The independent holdout was incomplete. [Video results](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md#video-evolution-and-current-policy)
+- In the MedGemma readback experiment, the base and LoRA variants each copied both values in **100 of 100** complete cases. Both scored **0 of 100** on returning the correct null for the deliberately masked value. The live Jetson uses the quantized base, and the score change caused by quantization on this task remains unmeasured. [MedGemma results](Resources/verification/MEDGEMMA_PILOT_20261130.json) · [Next model experiment](Resources/MODEL_IMPROVEMENT.md)
 
-## 1. Repository Structure
+These are prototype engineering results from software checks, hardware observations, and replay datasets. Clinical validation and a live fall notification on a paired Android phone remain open.
 
-Maintain the following folders in the root directory:
+## AI assistance
 
-- `Code/` - Contains all project source code, scripts, notebooks, and related implementation files.
-- `Resources/` - Contains supporting material such as references, research papers, documents, datasets, and resource documentation.
-- `Demos/` - Contains demonstration videos, images, screenshots, or a README file with public links to the media.
-- `Presentation/` - Contains the final presentation in PDF format used for evaluation.
-
-## 2. Project Requirements
-
-1. The `Code` folder must contain all code developed for the project, including any supporting files required to run or reproduce the work.
-2. The `Demos` folder must include either:
-   - demo videos,
-   - images/screenshots, or
-   - a README file containing publicly accessible links to the demonstration material.
-3. The `Presentation` folder must include the final presentation in PDF format.
-4. All files should be organized in a clean and logical structure.
-5. Project documentation must be clear, concise, and professional.
-
-## 3. Documentation Standards
-
-Each project should include documentation that helps a reviewer understand:
-
-- the problem being addressed,
-- the approach taken,
-- the implementation details,
-- setup and execution steps,
-- assumptions and constraints,
-- results or outcomes,
-- references and external resources used.
-
-A clear guide for setup and execution should be provided in a file such as `setup.md` or equivalent documentation within the project.
-
-## 4. Reproducibility
-
-The project must be reproducible. This means that another user should be able to understand and run the project with the provided instructions.
-
-- Include setup steps.
-- Specify required tools, dependencies, and environment details.
-- Explain how to execute the application or code.
-- Document any assumptions made during implementation.
-
-## 5. AI Usage and Transparency
-
-Any use of AI tools must be clearly declared.
-
-- State where AI was used.
-- Include the prompt(s) used, where applicable.
-- Provide links to the relevant AI chat or conversation, if available.
-- Clearly mention the role of AI in the project workflow.
-
-This is required to ensure transparency and reproducibility.
-
-## 6. Submission Checklist
-
-Before submission, confirm that the repository contains:
-
-- clean and organized code,
-- complete project documentation,
-- setup or run instructions,
-- demo material and presentation,
-- properly referenced resources,
-- AI usage disclosure, if applicable.
-
----
-
-This starter repository is intended to help teams maintain consistency, professionalism, and evaluation readiness throughout the project lifecycle.
+The team used Codex for code, debugging, test execution, literature lookup, and documentation. Prompt examples and affected artifacts are recorded in the [research report](Resources/FINAL_IMPLEMENTATION_AND_RESEARCH.md).

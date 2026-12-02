@@ -1,8 +1,5 @@
-# Presentation
+# VitalMind presentation
 
-This folder contains the final presentation files for the project.
+Use the nine-slide [final presentation PDF](VitalMind_Final_Presentation.pdf) for evaluation. It covers the hardware, sensor pipeline, model results, and Android status workflow. It labels the Android illustration and identifies pending hardware checks.
 
-Please include:
-- the final presentation in PDF format,
-- any supporting slides or notes if required,
-- a clearly named version of the final submission.
+Earlier presentation files record previous project checkpoints.

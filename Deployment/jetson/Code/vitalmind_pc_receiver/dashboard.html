@@ -380,7 +380,7 @@ label[for="voice-text"] { font-size: 0.85rem; font-weight: 620; }
         <div class="stack dashboard-panels">
           <article class="panel" id="waveforms">
             <div class="panel-head">
-              <div><h2>ECG waveform</h2><div class="sub">Raw ADC counts</div></div>
+              <div><h2>ECG waveform</h2><div class="sub">Peak-preserving preview · Raw ADC counts</div></div>
               <small class="panel-status" id="lead">ECG unavailable</small>
             </div>
             <canvas id="ecg" aria-label="ECG waveform in raw ADC counts"></canvas>
@@ -404,7 +404,7 @@ label[for="voice-text"] { font-size: 0.85rem; font-weight: 620; }
   </div>
   <script>
 const byId=id=>document.getElementById(id);let state=null,audioURL=null,cameraBusy=false,loadingAudio=false;
-function draw(id, series) {
+function draw(id, series, emptyMessage = 'Waiting for signal') {
   const canvas = byId(id);
   const {width, height} = canvas.getBoundingClientRect();
   if (!width || !height) return;
@@ -447,7 +447,7 @@ function draw(id, series) {
     ctx.fillStyle = '#38565d';
     ctx.font = '13px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('Waiting for signal', (left + right) / 2, (top + bottom) / 2);
+    ctx.fillText(emptyMessage, (left + right) / 2, (top + bottom) / 2);
     return;
   }
 
@@ -492,22 +492,81 @@ function draw(id, series) {
       ctx.beginPath();
       ctx.arc(xFor(time), yFor(value), 2.5, 0, Math.PI * 2);
       ctx.fill();
-    } else if (id === 'ecg') {
-      ctx.lineTo(xFor(data[data.length - 1][0]), bottom);
-      ctx.lineTo(xFor(data[0][0]), bottom);
-      ctx.closePath();
-      const fill = ctx.createLinearGradient(0, top, 0, bottom);
-      fill.addColorStop(0, '#147b7330');
-      fill.addColorStop(1, '#147b7304');
-      ctx.fillStyle = fill;
-      ctx.fill();
     }
   }
 }
+// Reduce rendered points while retaining the original extrema and their timestamps.
+function ecgDisplaySeries(samples) {
+  const bucketSeconds = 0.016;
+  const maxGapSeconds = 0.024;
+  const series = [];
+  let segment = [], bucket = null, previous = null;
+
+  function flushBucket() {
+    if (!bucket) return;
+    const extrema = bucket.min[0] < bucket.max[0] ? [bucket.min, bucket.max] : [bucket.max, bucket.min];
+    for (const point of extrema) {
+      if (segment.at(-1) !== point) segment.push(point);
+    }
+    bucket = null;
+  }
+
+  function finishSegment() {
+    flushBucket();
+    if (!segment.length) return;
+    if (segment.at(-1) !== previous) segment.push(previous);
+    series.push({data: segment, color: '#177e72'});
+    segment = [];
+  }
+
+  for (const point of samples) {
+    const [time, value] = point;
+    if (!Number.isFinite(time) || !Number.isFinite(value)) {
+      finishSegment();
+      previous = null;
+      continue;
+    }
+    if (previous && (time <= previous[0] || time - previous[0] > maxGapSeconds)) finishSegment();
+    const index = Math.floor(time / bucketSeconds);
+    if (bucket && bucket.index !== index) flushBucket();
+    if (!segment.length) segment.push(point);
+    if (!bucket) bucket = {index, min: point, max: point};
+    if (value < bucket.min[1]) bucket.min = point;
+    if (value > bucket.max[1]) bucket.max = point;
+    previous = point;
+  }
+  finishSegment();
+  return series;
+}
+
+function renderEcg(status) {
+  const samples = status.traces.ecg;
+  const latest = samples.at(-1);
+  const vitals = status.nodes.vitals;
+  const packetTime = vitals.last_timestamp_us / 1e6;
+  const age = status.ecg_sample_age_s ?? (
+    latest && Number.isFinite(vitals.sample_age_s) && Number.isFinite(vitals.last_timestamp_us)
+      ? vitals.sample_age_s + Math.max(0, packetTime - latest[0])
+      : Infinity
+  );
+  if (!fresh(status, 'vitals') || !(age >= 0 && age < 2) || status.lead_off == null) {
+    byId('lead').textContent = 'ECG unavailable';
+    draw('ecg', []);
+    return;
+  }
+  if (status.lead_off) {
+    byId('lead').textContent = 'Electrode lead-off detected';
+    draw('ecg', [], 'Connect electrodes to view ECG');
+    return;
+  }
+  byId('lead').textContent = 'Electrode leads attached';
+  draw('ecg', ecgDisplaySeries(samples));
+}
+
 function renderOximeterVitals(v){const live=v?.status==='valid'&&v.age_s!=null&&v.age_s<3;byId('heart-rate').textContent=live&&v.heart_rate_bpm!=null?v.heart_rate_bpm.toFixed(1)+' bpm':'—';byId('spo2').textContent=live&&v.spo2_percent!=null?v.spo2_percent.toFixed(1)+' %':'—';byId('oximeter-message').textContent=v?.message||'Waiting for Control D readings'}
 function fresh(s,name){const n=s.nodes[name];return n.enabled&&n.age_s!=null&&n.age_s<2}
-function render(s){state=s;renderVoice(s.voice);const ai=s.ai_review||{state:'not_run'};byId('ai-state').textContent='Review status: '+ai.state+(ai.reason?' · '+JSON.stringify(ai.reason):'');byId('ai-time').textContent=ai.observation_end?'Observation ended '+ai.observation_end+' · '+Math.max(0,(Date.now()-Date.parse(ai.observation_end))/1000).toFixed(0)+' s ago':'';byId('ai-note').textContent=ai.note?JSON.stringify(ai.note,null,2):'';byId('mode').dataset.state=s.demo?'demo':'live';byId('mode').textContent=s.demo?'DEMO · simulated data':(!s.nodes.audio.enabled&&!s.nodes.vitals.enabled&&!s.camera.enabled?'Chat only · sensors unavailable':'LIVE · sensor data');byId('errors').textContent=[...s.errors,...(s.camera.error?[s.camera.error]:[])].join('\n');byId('ambient-card').hidden=Boolean(s.temperatures.tmp117)||!s.temperatures.ambient;for(const key of ['skin','ambient']){const t=key==='skin'?(s.temperatures.tmp117??s.temperatures.skin):s.temperatures.ambient;byId(key).textContent=t?.value!=null&&t.age_s<3?t.value.toFixed(2)+' °C':'—';byId(key+'-age').textContent=t?`${t.age_s.toFixed(1)} s ago${t.age_s>=3?' · stale':''}`:'Waiting for sensor'}const a=s.nodes.audio;const input=s.audio_input||{};const mono=input.channels===1;byId('second-channel').hidden=mono||!a.enabled;const rightOption=byId('channel').querySelector('option[value=right]');rightOption.disabled=mono;if(mono&&byId('channel').value==='right')byId('channel').value='left';byId('audio-rate').textContent=a.received_rate_hz==null?'—':`${a.received_rate_hz.toFixed(0)}/s`;byId('audio-rate-note').textContent=!a.enabled?'Microphone unavailable':a.target_rate_hz?`${input.source||'audio'} · ${input.channels||2} ch · target ${a.target_rate_hz}/s · ${a.frames} frames received${fresh(s,'audio')?'':' · stale'}`:'Frames per second';const c=s.camera;const vision=c.analysis;byId('camera-analysis').textContent=vision?(vision.status==='ready'?'Full-body detections in sampled frame: '+vision.detections:'Person detector: '+(vision.error||vision.status)):'';byId('camera-rate').textContent=c.enabled?`${c.actual_fps.toFixed(1)} FPS`:'Off';byId('camera-rate-note').textContent=c.enabled?`${c.width}×${c.height} · target ${c.target_fps} FPS`:'Camera unavailable';byId('camera-info').textContent=c.enabled?`${c.frames} frames · ${c.read_failures} read failures · latest ${c.age_s==null?'waiting':c.age_s.toFixed(1)+' s ago'}${c.demo?' · simulated':''}`:'USB camera not selected';byId('load-audio').disabled=loadingAudio||!s.audio_clip.available;const levels=s.audio_levels;byId('audio-levels').textContent=levels?`Raw peak by channel: ${levels.peak_raw.map(x=>x.toFixed(0)).join(' / ')} · RMS by channel: ${levels.rms_raw.map(x=>x.toFixed(0)).join(' / ')}`:'';renderOximeterVitals(s.oximeter_vitals);draw('ecg',[{data:fresh(s,'vitals')?s.traces.ecg:[],color:'#177e72'}]);for(const name of (mono?['left']:['left','right']))draw(name,[{data:fresh(s,'audio')?s.traces[name]:[],color:'#356c9f'}]);byId('lead').textContent=s.lead_off==null?'ECG unavailable':s.lead_off?'Electrode lead-off detected':'Electrode leads attached';byId('oximeter-rate').textContent=s.nodes.vitals.received_rate_hz==null?'Waiting for Control D':`Received ${s.nodes.vitals.received_rate_hz.toFixed(1)} oximeter updates/s · ${s.oximeter_vitals.connected?'BLE connected':'BLE disconnected'}`;byId('status-body').replaceChildren();for(const [name,n] of Object.entries(s.nodes)){const row=document.createElement('tr');for(const text of [name,!n.enabled?'disabled':n.age_s==null?'waiting':n.age_s<2?'receiving':'stale',n.packets,n.gaps,n.age_s==null?'—':n.age_s.toFixed(1)+' s ago']){const td=document.createElement('td');td.textContent=text;row.append(td)}byId('status-body').append(row)}byId('timing').textContent=Object.entries(s.nodes).map(([name,n])=>`${name}: latest sample ${n.last_timestamp_us??'—'} µs · host-minus-sample age ${n.sample_age_s??'—'} s · ${n.resets} counter resets · ${n.out_of_order} repeated/out-of-order packets`).join(' | ')+(c.last_timestamp_us?' | camera frame '+c.last_timestamp_us+' µs':'');byId('recording').textContent=s.demo?'Demo mode: no recording':s.session?'Recording sensor packets and processed vitals: '+s.session:'Preview only: no sensor recordings saved. Add --record to save packets and windows.';if(!c.enabled||c.age_s==null||c.age_s>=3){byId('camera').hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent=!c.enabled?'Camera not enabled':c.error||'Waiting for fresh camera frame'}if(!s.audio_clip.available&&!audioURL)byId('audio-message').textContent=a.enabled?'Waiting for fresh audio packets.':'Microphone unavailable.'}
-async function update(){try{const r=await fetch('/api/live',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);render(await r.json())}catch(e){state=null;byId('camera-analysis').textContent='';byId('mode').dataset.state='offline';byId('mode').textContent='Backend disconnected';byId('errors').textContent='Cannot reach backend: '+e.message;byId('load-audio').disabled=true;for(const id of ['ecg','left','right'])draw(id,[]);for(const id of ['skin','ambient','audio-rate','camera-rate','heart-rate','spo2'])byId(id).textContent='—';byId('camera').hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent='Backend disconnected';byId('recording').textContent='Recording status unknown';byId('oximeter-message').textContent='Backend disconnected'}finally{setTimeout(update,500)}}
+function render(s){state=s;renderVoice(s.voice);const ai=s.ai_review||{state:'not_run'};byId('ai-state').textContent='Review status: '+ai.state+(ai.reason?' · '+JSON.stringify(ai.reason):'');byId('ai-time').textContent=ai.observation_end?'Observation ended '+ai.observation_end+' · '+Math.max(0,(Date.now()-Date.parse(ai.observation_end))/1000).toFixed(0)+' s ago':'';byId('ai-note').textContent=ai.note?JSON.stringify(ai.note,null,2):'';byId('mode').dataset.state=s.demo?'demo':'live';byId('mode').textContent=s.demo?'DEMO · simulated data':(!s.nodes.audio.enabled&&!s.nodes.vitals.enabled&&!s.camera.enabled?'Chat only · sensors unavailable':'LIVE · sensor data');byId('errors').textContent=[...s.errors,...(s.camera.error?[s.camera.error]:[])].join('\n');byId('ambient-card').hidden=Boolean(s.temperatures.tmp117)||!s.temperatures.ambient;for(const key of ['skin','ambient']){const t=key==='skin'?(s.temperatures.tmp117??s.temperatures.skin):s.temperatures.ambient;byId(key).textContent=t?.value!=null&&t.age_s<3?t.value.toFixed(2)+' °C':'—';byId(key+'-age').textContent=t?`${t.age_s.toFixed(1)} s ago${t.age_s>=3?' · stale':''}`:'Waiting for sensor'}const a=s.nodes.audio;const input=s.audio_input||{};const mono=input.channels===1;byId('second-channel').hidden=mono||!a.enabled;const rightOption=byId('channel').querySelector('option[value=right]');rightOption.disabled=mono;if(mono&&byId('channel').value==='right')byId('channel').value='left';byId('audio-rate').textContent=a.received_rate_hz==null?'—':`${a.received_rate_hz.toFixed(0)}/s`;byId('audio-rate-note').textContent=!a.enabled?'Microphone unavailable':a.target_rate_hz?`${input.source||'audio'} · ${input.channels||2} ch · target ${a.target_rate_hz}/s · ${a.frames} frames received${fresh(s,'audio')?'':' · stale'}`:'Frames per second';const c=s.camera;const vision=c.analysis;byId('camera-analysis').textContent=vision?(vision.status==='ready'?'Full-body detections in sampled frame: '+vision.detections:'Person detector: '+(vision.error||vision.status)):'';byId('camera-rate').textContent=c.enabled?`${c.actual_fps.toFixed(1)} FPS`:'Off';byId('camera-rate-note').textContent=c.enabled?`${c.width}×${c.height} · target ${c.target_fps} FPS`:'Camera unavailable';byId('camera-info').textContent=c.enabled?`${c.frames} frames · ${c.read_failures} read failures · latest ${c.age_s==null?'waiting':c.age_s.toFixed(1)+' s ago'}${c.demo?' · simulated':''}`:'USB camera not selected';byId('load-audio').disabled=loadingAudio||!s.audio_clip.available;const levels=s.audio_levels;byId('audio-levels').textContent=levels?`Raw peak by channel: ${levels.peak_raw.map(x=>x.toFixed(0)).join(' / ')} · RMS by channel: ${levels.rms_raw.map(x=>x.toFixed(0)).join(' / ')}`:'';renderOximeterVitals(s.oximeter_vitals);renderEcg(s);for(const name of (mono?['left']:['left','right']))draw(name,[{data:fresh(s,'audio')?s.traces[name]:[],color:'#356c9f'}]);byId('oximeter-rate').textContent=s.nodes.vitals.received_rate_hz==null?'Waiting for Control D':`Received ${s.nodes.vitals.received_rate_hz.toFixed(1)} oximeter updates/s · ${s.oximeter_vitals.connected?'BLE connected':'BLE disconnected'}`;byId('status-body').replaceChildren();for(const [name,n] of Object.entries(s.nodes)){const row=document.createElement('tr');for(const text of [name,!n.enabled?'disabled':n.age_s==null?'waiting':n.age_s<2?'receiving':'stale',n.packets,n.gaps,n.age_s==null?'—':n.age_s.toFixed(1)+' s ago']){const td=document.createElement('td');td.textContent=text;row.append(td)}byId('status-body').append(row)}byId('timing').textContent=Object.entries(s.nodes).map(([name,n])=>`${name}: latest sample ${n.last_timestamp_us??'—'} µs · host-minus-sample age ${n.sample_age_s??'—'} s · ${n.resets} counter resets · ${n.out_of_order} repeated/out-of-order packets`).join(' | ')+(c.last_timestamp_us?' | camera frame '+c.last_timestamp_us+' µs':'');byId('recording').textContent=s.demo?'Demo mode: no recording':s.session?'Recording sensor packets and processed vitals: '+s.session:'Preview only: no sensor recordings saved. Add --record to save packets and windows.';if(!c.enabled||c.age_s==null||c.age_s>=3){byId('camera').hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent=!c.enabled?'Camera not enabled':c.error||'Waiting for fresh camera frame'}if(!s.audio_clip.available&&!audioURL)byId('audio-message').textContent=a.enabled?'Waiting for fresh audio packets.':'Microphone unavailable.'}
+async function update(){try{const r=await fetch('/api/live',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);render(await r.json())}catch(e){byId('lead').textContent='ECG unavailable';state=null;byId('camera-analysis').textContent='';byId('mode').dataset.state='offline';byId('mode').textContent='Backend disconnected';byId('errors').textContent='Cannot reach backend: '+e.message;byId('load-audio').disabled=true;for(const id of ['ecg','left','right'])draw(id,[]);for(const id of ['skin','ambient','audio-rate','camera-rate','heart-rate','spo2'])byId(id).textContent='—';byId('camera').hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent='Backend disconnected';byId('recording').textContent='Recording status unknown';byId('oximeter-message').textContent='Backend disconnected'}finally{setTimeout(update,500)}}
 async function loadAudio(){loadingAudio=true;byId('load-audio').disabled=true;byId('audio-message').textContent='Preparing latest clip…';try{const q=new URLSearchParams({channel:byId('channel').value,normalize:byId('normalize').checked?'1':'0',t:Date.now()});const r=await fetch('/api/audio/latest.wav?'+q,{cache:'no-store'});if(!r.ok)throw Error(await r.text());const blob=await r.blob();if(audioURL)URL.revokeObjectURL(audioURL);audioURL=URL.createObjectURL(blob);const player=byId('player');player.src=audioURL;player.load();byId('audio-message').textContent=`${Number(r.headers.get('X-Audio-Duration')).toFixed(2)} s clip · ${r.headers.get('X-Audio-Received-Frames')} received frames · consecutive playback; capture gaps are not reconstructed. Press Play below.`}catch(e){byId('audio-message').textContent=e.message}finally{loadingAudio=false;byId('load-audio').disabled=!state?.audio_clip.available}}
 function cameraTick(){if(state?.camera.enabled&&state.camera.age_s!=null&&state.camera.age_s<3&&!cameraBusy){cameraBusy=true;const img=byId('camera');img.onload=()=>{cameraBusy=false;if(state?.camera.age_s<3){img.hidden=false;byId('camera-empty').hidden=true}};img.onerror=()=>{cameraBusy=false;img.hidden=true;byId('camera-empty').hidden=false;byId('camera-empty').textContent='Camera frame unavailable'};img.src='/api/camera/frame?t='+Date.now()}setTimeout(cameraTick,200)}
 let lastVoiceTranscript=null, voiceUIError='';

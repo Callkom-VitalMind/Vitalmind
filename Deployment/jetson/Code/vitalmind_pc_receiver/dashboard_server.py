@@ -32,6 +32,7 @@ class LiveState:
             for name, enabled in (("audio", audio), ("vitals", vitals))}
         self.traces = {name: deque(maxlen=1200) for name in ("left", "right", "ecg")}
         self.temperatures, self.lead_off = {}, None
+        self.ecg_last_sample_us = None
         self.oximeter = ProcessedVitals()
         self.audio_preview = AudioPreview(5)
         self.audio_levels = None
@@ -67,6 +68,7 @@ class LiveState:
                 self.temperatures.clear()
                 self.traces["ecg"].clear()
                 self.lead_off = None
+                self.ecg_last_sample_us = None
                 self.nodes["vitals"]["last"] = None
             if name == "USB audio":
                 self.nodes["audio"].update(last=None, started=None, previous=None,
@@ -135,9 +137,14 @@ class LiveState:
             if len(ecg):
                 self.lead_off = packet.get("lead_off")
                 rate = packet["ecg_sample_rate_hz"]
-                for i, sample in enumerate(ecg):
-                    timestamp = (packet["first_sample_timestamp_us"] + i * 1_000_000 / rate) / 1_000_000
-                    self.traces["ecg"].append([timestamp, int(sample)])
+                first_us = packet["first_sample_timestamp_us"]
+                self.ecg_last_sample_us = first_us + int((len(ecg) - 1) * 1_000_000 / rate)
+                if self.lead_off == 0:
+                    for i, sample in enumerate(ecg):
+                        timestamp = (first_us + i * 1_000_000 / rate) / 1_000_000
+                        self.traces["ecg"].append([timestamp, int(sample)])
+                else:
+                    self.traces["ecg"].clear()
             if len(temperature):
                 for i, label in enumerate(labels):
                     self.temperatures[label] = dict(value=temperature_celsius(temperature[0][i], label, valid[0][i]),
@@ -170,6 +177,8 @@ class LiveState:
                 traces={name:list(points) for name, points in self.traces.items()},
                 temperatures={name:dict(value=v["value"], age_s=round(now-v["received"],2), timestamp_us=v["timestamp_us"])
                               for name,v in self.temperatures.items()}, lead_off=self.lead_off,
+                ecg_sample_age_s=None if self.ecg_last_sample_us is None
+                else (epoch_us-self.ecg_last_sample_us)/1e6,
                 audio_clip=dict(available=bool(chunks) and nodes["audio"]["age_s"]<3,
                                 duration_s=round(duration,2), sample_rate_hz=rate),
                 audio_levels=self.audio_levels, audio_input=dict(self.audio_metadata),

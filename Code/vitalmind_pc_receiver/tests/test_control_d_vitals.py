@@ -218,6 +218,24 @@ class ControlDVitalsTests(unittest.TestCase):
             self.run_worker([packet()], directory, record=False)
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_ecg_preview_restarts_with_attached_samples_after_lead_off(self):
+        state = LiveState(vitals=True)
+        stamp = time.time_ns() // 1000 - 100_000
+        for index, lead_off, samples in ((1, 0, [400, 410]), (2, 3, [4095, 0]), (3, 0, [600, 610])):
+            current = packet(index, index, stamp + index * 4_000)
+            current['lead_off'] = lead_off
+            state.vitals(current, samples, [], [], None)
+            preview = state.snapshot()
+            self.assertEqual(preview['lead_off'], lead_off)
+            self.assertEqual([sample[1] for sample in preview['traces']['ecg']], [] if lead_off else samples)
+            self.assertIsNotNone(preview['ecg_sample_age_s'])
+
+        state.vitals(packet(4, 4, stamp + 500_000), [], [], [], None)
+        with patch.object(time, 'time_ns', return_value=(stamp + 1_000_000) * 1_000):
+            preview = state.snapshot()
+        self.assertAlmostEqual(preview['ecg_sample_age_s'], .986)
+        self.assertAlmostEqual(preview['nodes']['vitals']['sample_age_s'], .5)
+
     def test_temperature_and_ecg_still_record_with_processed_vitals(self):
         p = packet()
         p.update(ecg_samples=[100, 101], lead_off=0, ds18b20_raw_1_16_c=[464, 519],
