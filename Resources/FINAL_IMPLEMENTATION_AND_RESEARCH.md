@@ -220,15 +220,3 @@ A supported project statement is “We built a local Jetson pipeline combining s
 Describe the model choice as a research-informed fit to hardware and task constraints. Include the comparison numbers and their limitations alongside it. The current evidence supports a prototype and targeted reporting behavior. Claims of hospital-grade deployment, perfect accuracy, fully trained multimodal MedGemma, or completed five-pilot validation require additional evidence.
 
 AI assistance was used through Codex for code work, debugging, literature lookup, test execution, and drafting this handoff. User prompts included building five-second summaries, integrating detector findings with MedGemma, testing missing readings, and documenting the work for a teammate and final presentation. Code, logs, saved results, and hardware observations were checked where available. A public chat permalink was unavailable during this handoff.
-
-## 9. Viva questions
-
-**Why is there an ESP32 as well as a Jetson?** The ESP32 samples the wired ECG and temperature sensors and receives the oximeter data. It sends timestamped packets over Bluetooth Classic. The Jetson handles display, storage, and inference.
-
-**How does the team prevent an old value from appearing current?** The receiver checks timestamps, device validity and connection state. Chat attaches the snapshot from the moment the user presses Send. The ECG preview uses the ECG clock and clears its buffer on electrode lead-off, so other vitals traffic cannot refresh it.
-
-**Why does the model fit on the 8 GB board?** The project uses a pre-quantized 2.49 GB Q4_K_M GGUF. The dashboard requests eight GPU layers and a 4,096-token context after automatic GPU placement ran out of memory. The CPU computes the remaining layers. The board shares RAM between the CPU and GPU.
-
-**What improved with LoRA?** Both model variants copied the numbers correctly on all 100 complete readback cases, and neither returned the required null on any of the 100 masked cases in the expanded test. The two targeted missing-note examples improved with explicit prompt guidance in a small regression check. The live system still serves the quantized base. See the [next model experiment](MODEL_IMPROVEMENT.md).
-
-**What would establish reliable performance?** A held-out cough evaluation using the actual microphone, a complete held-out fall replay, and a paired hardware test that follows a fall advisory through to the Android phone. Report false alerts, missed events and time to delivery.
