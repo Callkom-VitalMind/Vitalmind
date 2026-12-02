@@ -48,16 +48,6 @@ from deliberate tests. Control D initially supplied fresh77bpm/99%, and the
 reviewed historical window contained80bpm/98%; it was disconnected again at the
 final check. Keep stale/disconnected values null rather than reusing that history.
 
-Second spoken test returned: "Microphone test 1 2 3 4 5 6 7 8 9 10" in~2.34s
-transcription time, demonstrating a real spoken transcript after recovery. This
-is not a WER score: human reference has not been confirmed. Saved six bounded
-5s audio previews and six camera frames with retrieval timestamps/header metadata
-under the private laptop package reboot_capture/. These preview clips were
-retrieved after the spoken transcript completed; do not assume they contain the
-whole spoken utterance. Adjacent5s previews sampled~3s apart overlap; never split
-these across training/test or treat them as independent synchronized clinical
-examples. No adequate labelled clinical training dataset exists. No training done.
-
 Implemented/deployed continuous_review.py and review_scheduler.py as opt-in
 modules without replacing receiver/dashboard code. One active job, one replaceable
 pending window, evidence-age admission, no duplicate consecutive window jobs,
